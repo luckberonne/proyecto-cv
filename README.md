@@ -21,8 +21,17 @@ Abrí **http://localhost:5000** en tu navegador.
 - Editá los campos de la izquierda (siempre en español — es la fuente de
   datos) y la vista previa de la derecha (que renderiza `generar_cv.py` en
   el servidor) se actualiza sola.
+- Si el contenido no entra en una hoja A4, la vista previa muestra tantas
+  hojas como haga falta, cada una con su margen real (arriba/abajo), en vez
+  de recortar con scroll. Para eso genera el PDF real de fondo y te manda esa
+  imagen — tarda un toque más que la vista de 1 página, que sigue siendo
+  instantánea.
 - Agregá, eliminá o reordená (↑ ↓) ítems de Habilidades, Experiencia,
   Educación y Cursos.
+- **Orden de Habilidades**: *Automático* empaqueta los tags para llenar cada
+  fila lo más posible (mide el ancho real de cada texto, no es un simple
+  orden alfabético/por longitud); *Manual* respeta el orden en que los
+  dejaste con ↑ ↓.
 - Subí o quitá tu foto con los botones junto a la miniatura.
 - **Vista ES / Vista EN** cambia el idioma de la vista previa (con
   `deep-translator`, requiere internet). No traduce nombres propios,

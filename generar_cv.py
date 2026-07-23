@@ -48,6 +48,7 @@ DATA = {
     "portfolio_label": "Portfolio",
     "portfolio_url": "https://www.lucasberonne.com.ar/",
 
+    "habilidades_orden": "auto",  # "auto" (empaqueta para llenar filas) o "manual" (respeta el orden de la lista)
     "habilidades": [
         "Github Actions", "Skills", "MCPs",
         ".NET Core/Framework", "WPF", "Git",
@@ -290,10 +291,48 @@ LABELS = {
 }
 
 
-def sort_skills(skills):
-    """Ordena por longitud y luego alfabético: los tags empaquetan más parejo
-    en el flex-wrap (menos huecos). ponytail: si querés otro criterio, cambiá la key."""
-    return sorted(skills, key=lambda s: (len(s), s.casefold()))
+# Ancho real (en px a 96dpi) del contenedor .skills dentro de .col-left, medido
+# renderizando la página: A4 210mm - 15mm*2 de margen = 180mm de contenido;
+# col-left 35% de eso, menos su padding-right (14px) y la parte del gap de
+# .columns que le toca. ponytail: si cambiás anchos de columna o de página,
+# volvé a medir (build_html + un screenshot/dump-dom con .skills.clientWidth).
+_SKILLS_ROW_WIDTH_PX = 216
+_SKILL_TAG_PAD_PX = 16  # padding horizontal (7px*2) + borde (1px*2)
+_SKILLS_GAP_PX = 5
+
+
+def _tag_width_px(text):
+    try:
+        import fitz  # PyMuPDF: métrica real de Helvetica (compatible con Arial/Liberation Sans)
+        text_w_pt = fitz.get_text_length(text, fontname="helv", fontsize=8.35)
+        return text_w_pt * 96 / 72 + _SKILL_TAG_PAD_PX
+    except ImportError:
+        return len(text) * 5.2 + _SKILL_TAG_PAD_PX  # aproximación burda sin pymupdf
+
+
+def order_skills(skills, mode="auto"):
+    """"manual": respeta el orden guardado (el de los botones ↑↓ del editor).
+    "auto": empaquetado real por fila (best-fit decreasing) para maximizar el
+    aprovechamiento lateral -- no es solo ordenar, es armar cada fila con la
+    combinación de tags que más la llena antes de pasar a la siguiente."""
+    if mode == "manual" or not skills:
+        return list(skills)
+
+    remaining = [(s, _tag_width_px(s)) for s in skills]
+    rows = []
+    while remaining:
+        remaining.sort(key=lambda item: -item[1])
+        row, space, i = [], _SKILLS_ROW_WIDTH_PX, 0
+        while i < len(remaining):
+            name, w = remaining[i]
+            needed = w if not row else w + _SKILLS_GAP_PX
+            if needed <= space:
+                row.append(remaining.pop(i))
+                space -= needed
+            else:
+                i += 1
+        rows.append(row)
+    return [name for row in rows for name, _ in row]
 
 
 _translate_cache = {}  # persiste mientras viva el proceso -- evita re-traducir en cada toggle ES/EN
@@ -452,7 +491,7 @@ def build_html(data, labels=None):
                 </div>
                 <div class="section">
                     <div class="section-title">{escape(labels['habilidades'])}</div>
-                    <div class="skills">{render_skills(sort_skills(data['habilidades']))}</div>
+                    <div class="skills">{render_skills(order_skills(data['habilidades'], data.get('habilidades_orden', 'auto')))}</div>
                 </div>
                 <div class="section">
                     <div class="section-title">{escape(labels['educacion'])}</div>
@@ -565,8 +604,22 @@ def make_pdf(data, labels, filename):
 
 
 def _selfcheck():
-    assert sort_skills(["bb", "a", "ccc", "aa"]) == ["a", "aa", "bb", "ccc"]
-    assert sort_skills(["Git", "CSS", "SQL"]) == ["CSS", "Git", "SQL"]  # empate por len -> alfabético
+    skills = ["Github Actions", "Git", "SQL", "CSS", ".NET Core/Framework", "Vite", "Agile"]
+
+    assert order_skills(skills, "manual") == skills
+
+    packed = order_skills(skills, "auto")
+    assert sorted(packed) == sorted(skills)  # mismo conjunto, solo cambia el orden
+
+    # Simula el wrap greedy de CSS sobre el orden que devolvimos: ninguna fila
+    # debería superar el ancho disponible (si esto falla, el packing está mal).
+    row_w = 0
+    for s in packed:
+        w = _tag_width_px(s)
+        needed = w if row_w == 0 else w + _SKILLS_GAP_PX
+        row_w = w if row_w + needed > _SKILLS_ROW_WIDTH_PX and row_w > 0 else row_w + needed
+        assert row_w <= _SKILLS_ROW_WIDTH_PX + 0.01
+
     print("selfcheck ok")
 
 

@@ -13,6 +13,7 @@ Uso: python app.py   ->  abrí http://localhost:5000
 """
 import base64
 import os
+import uuid
 
 from flask import Flask, jsonify, render_template, request, send_file, send_from_directory
 
@@ -20,6 +21,18 @@ import generar_cv as g
 
 app = Flask(__name__)
 ASSETS_DIR = os.path.join(g.BASE_DIR, "assets")
+
+
+def _apply_lang(data, lang):
+    """Traduce data si lang=='en'. Devuelve (data, None) o (None, (respuesta_json, status))."""
+    if lang != "en":
+        return data, None
+    try:
+        return g.translate_data(data), None
+    except ImportError:
+        return None, (jsonify(error="Falta deep-translator: pip install deep-translator"), 500)
+    except Exception as e:
+        return None, (jsonify(error=f"No se pudo traducir: {e}"), 502)
 
 
 def _persist_photo(data):
@@ -51,15 +64,42 @@ def assets(filename):
 def preview():
     payload = request.get_json()
     lang = payload.get("lang", "es")
-    data = payload["data"]
-    try:
-        if lang == "en":
-            data = g.translate_data(data)
-    except ImportError:
-        return jsonify(error="Falta deep-translator: pip install deep-translator"), 500
-    except Exception as e:
-        return jsonify(error=f"No se pudo traducir: {e}"), 502
+    data, err = _apply_lang(payload["data"], lang)
+    if err:
+        return err
     return g.build_html(data, g.LABELS.get(lang, g.LABELS["es"]))
+
+
+@app.post("/api/preview-pages")
+def preview_pages():
+    """Igual que /api/preview pero para cuando el CV ocupa 2+ páginas: la vista
+    HTML en vivo no puede mostrar el margen real de cada hoja (@page solo lo
+    aplican los motores de impresión), así que acá se genera el PDF real
+    (make_pdf, con sus márgenes correctos) y se manda cada página como imagen."""
+    payload = request.get_json()
+    lang = payload.get("lang", "es")
+    data, err = _apply_lang(payload["data"], lang)
+    if err:
+        return err
+
+    tmp_name = f"_previewpages_{uuid.uuid4().hex}.pdf"
+    tmp_path = os.path.join(g.BASE_DIR, tmp_name)
+    try:
+        import fitz
+        g.make_pdf(data, g.LABELS.get(lang, g.LABELS["es"]), tmp_name)
+        doc = fitz.open(tmp_path)
+        pages = [base64.b64encode(page.get_pixmap(dpi=150).tobytes("png")).decode() for page in doc]
+        doc.close()
+    except ImportError:
+        return jsonify(error="Falta pymupdf: pip install pymupdf"), 500
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 500
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+    return jsonify(pages=pages)
 
 
 @app.post("/api/save")
@@ -75,13 +115,9 @@ def export():
     lang = payload.get("lang", "es")
     data = _persist_photo(payload["data"])
     g.save_data(data)
-    try:
-        if lang == "en":
-            data = g.translate_data(data)
-    except ImportError:
-        return jsonify(error="Falta deep-translator: pip install deep-translator"), 500
-    except Exception as e:
-        return jsonify(error=f"No se pudo traducir: {e}"), 502
+    data, err = _apply_lang(data, lang)
+    if err:
+        return err
 
     filename = f"CV-generado{'-en' if lang == 'en' else ''}.pdf"
     try:

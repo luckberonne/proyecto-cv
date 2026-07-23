@@ -87,6 +87,36 @@
       "fecha": "11/2019 - 05/2021",
       "lugar": "CABA, Argentina",
       "titulo": "Tester QA (Pasantía) - Running Assurance"
+    },
+    {
+      "titulo": "Nuevo puesto",
+      "empresa": "Empresa",
+      "fecha": "MM/AAAA - Presente",
+      "lugar": "Ciudad, País",
+      "bullets": [
+        "Detalle de la tarea",
+        "Nuevo logro o tarea",
+        "Nuevo logro o tarea",
+        "Nuevo logro o tarea"
+      ]
+    },
+    {
+      "titulo": "Nuevo puesto",
+      "empresa": "Empresa",
+      "fecha": "MM/AAAA - Presente",
+      "lugar": "Ciudad, País",
+      "bullets": [
+        "Detalle de la tarea"
+      ]
+    },
+    {
+      "titulo": "Nuevo puesto",
+      "empresa": "Empresa",
+      "fecha": "MM/AAAA - Presente",
+      "lugar": "Ciudad, País",
+      "bullets": [
+        "Detalle de la tarea"
+      ]
     }
   ],
   "foto": "assets/foto.jpg",
@@ -129,6 +159,7 @@
     "PostgreSQL",
     "Sonar Qube"
   ],
+  "habilidades_orden": "auto",
   "nombre": "LUCAS ARIEL BERONNE",
   "portfolio_label": "Portfolio",
   "portfolio_url": "https://www.lucasberonne.com.ar/",

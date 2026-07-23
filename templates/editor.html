@@ -25,8 +25,6 @@ html,body{margin:0;height:100%;background:var(--bg);font-family:'Segoe UI',syste
 .toolbar-actions{display:flex;align-items:center;gap:10px;}
 .toast{font-size:12px;color:#2a9d5c;opacity:0;transition:opacity .3s;}
 .toast.show{opacity:1;}
-.overflow-warning{font-size:12px;font-weight:700;color:#92400e;background:#fff4e5;border:1px solid #f3d19e;border-radius:6px;padding:6px 10px;display:none;}
-.overflow-warning.show{display:inline-block;}
 .lang-toggle{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;}
 .lang-btn{border:none;background:#fff;color:var(--text-muted);padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;}
 .lang-btn.active{background:var(--accent);color:#fff;}
@@ -40,14 +38,32 @@ html,body{margin:0;height:100%;background:var(--bg);font-family:'Segoe UI',syste
 .workspace{flex:1;display:flex;overflow:hidden;}
 .editor-panel{width:420px;flex-shrink:0;background:var(--panel-bg);border-right:1px solid var(--border);overflow-y:auto;padding:22px;}
 .preview-panel{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:36px 24px;}
-.page-viewport{transform-origin:top left;box-shadow:0 12px 40px rgba(20,25,40,.18);background:#fff;}
-#cvFrame{width:210mm;height:297mm;border:none;display:block;}
+/* .page-shell reserva el espacio YA escalado (lo pone JS) y recorta cualquier
+resto de redondeo; .page-viewport siempre queda a tamaño NATURAL (210mm) y
+es el único que lleva el transform:scale -- si el tamaño escalado se pusiera
+también en este mismo elemento, el scale se aplicaría dos veces (una por el
+width/height reducido, otra por el transform) y el iframe hijo -- que no
+respeta ese ancho reducido porque tiene su propio width:100% del padre a
+tamaño natural -- quedaría más ancho que el marco visible y se saldría. */
+.page-shell{overflow:hidden;}
+.page-viewport{width:793.7px;height:1122.5px;transform-origin:top left;box-shadow:0 12px 40px rgba(20,25,40,.18);background:#fff;position:relative;}
+#cvFrame{width:100%;height:100%;border:none;display:block;}
+/* Modo 2+ páginas: se muestran las páginas del PDF real (con su margen
+correcto -- @page solo lo aplican los motores de impresión, no se puede
+simular bien con un solo iframe HTML continuo), una imagen por hoja. */
+.pages-images{display:none;flex-direction:column;gap:28px;align-items:center;}
+.pages-images.show{display:flex;}
+.page-window{box-shadow:0 12px 40px rgba(20,25,40,.18);background:#fff;line-height:0;}
+.page-window img{display:block;width:793.7px;max-width:100%;height:auto;}
+.pages-loading{font-size:13px;color:var(--text-muted);padding:40px;}
+.page-count{font-size:12px;font-weight:700;color:var(--text-muted);background:#f2f4f7;border:1px solid var(--border);border-radius:6px;padding:6px 10px;display:none;}
+.page-count.show{display:inline-block;}
 
 .editor-section{margin-bottom:28px;}
 .editor-section h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);margin:0 0 14px 0;padding-bottom:6px;border-bottom:1px solid var(--border);}
 label{display:block;font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:12px;}
 label span{display:block;margin-bottom:4px;}
-label input, label textarea{display:block;width:100%;padding:8px 10px;font-size:13px;font-family:inherit;color:var(--text);border:1px solid var(--border);border-radius:6px;box-sizing:border-box;}
+label input, label textarea, label select{display:block;width:100%;padding:8px 10px;font-size:13px;font-family:inherit;color:var(--text);border:1px solid var(--border);border-radius:6px;box-sizing:border-box;background:#fff;}
 label textarea{resize:vertical;min-height:70px;}
 input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,237,.12);}
 .field-row{display:flex;gap:10px;}
@@ -88,7 +104,7 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
       <div class="toolbar-sub">La vista previa (a la derecha) la renderiza generar_cv.py</div>
     </div>
     <div class="toolbar-actions">
-      <span class="overflow-warning" id="overflowWarning">⚠ Se pasa de 1 página</span>
+      <span class="page-count" id="pageCount"></span>
       <span class="toast" id="toast"></span>
       <div class="lang-toggle" id="langToggle">
         <button class="lang-btn active" data-lang="es">Vista ES</button>
@@ -132,6 +148,12 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
 
       <div class="editor-section">
         <h2>Habilidades</h2>
+        <label><span>Orden</span>
+          <select data-path="habilidades_orden">
+            <option value="auto">Automático (maximiza el espacio por fila)</option>
+            <option value="manual">Manual (el orden de la lista de abajo)</option>
+          </select>
+        </label>
         <div id="habilidadesForm"></div>
       </div>
 
@@ -153,9 +175,12 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
     </aside>
 
     <main class="preview-panel">
-      <div class="page-viewport" id="pageViewport">
-        <iframe id="cvFrame"></iframe>
+      <div class="page-shell" id="pageShell">
+        <div class="page-viewport" id="pageViewport">
+          <iframe id="cvFrame"></iframe>
+        </div>
       </div>
+      <div class="pages-images" id="pagesImages"></div>
     </main>
   </div>
 </div>
@@ -172,10 +197,46 @@ function setPath(obj, path, value){
   cur[parts[parts.length-1]] = value;
 }
 
-/* ---------- Vista previa (renderizada por el servidor, misma plantilla que --en) ---------- */
+/* ---------- Vista previa (renderizada por el servidor, misma plantilla que --en) ----------
+   1 página: iframe HTML en vivo (rápido). 2+ páginas: se pide el PDF real
+   (make_pdf, con el margen correcto de @page en cada hoja -- un solo iframe
+   HTML no puede mostrar eso, @page solo lo aplican los motores de impresión)
+   y se muestra cada página como imagen. */
 let previewLang = 'es';
 let previewTimer = null;
 let previewToken = 0;
+
+function frameLoadPromise(frame){
+  return new Promise(resolve => { frame.onload = resolve; });
+}
+
+function showSinglePageMode(){
+  document.getElementById('pageShell').style.display = '';
+  document.getElementById('pagesImages').classList.remove('show');
+}
+
+function showMultiPageMode(){
+  document.getElementById('pageShell').style.display = 'none';
+  document.getElementById('pagesImages').classList.add('show');
+}
+
+function renderPageImages(pagesBase64){
+  const container = document.getElementById('pagesImages');
+  container.innerHTML = pagesBase64.map(b64 => `
+    <div class="page-window"><img src="data:image/png;base64,${b64}"></div>
+  `).join('');
+}
+
+function updatePageCountUI(numPages){
+  const el = document.getElementById('pageCount');
+  if (numPages > 1) {
+    el.textContent = numPages + ' páginas';
+    el.classList.add('show');
+  } else {
+    el.classList.remove('show');
+  }
+}
+
 async function doPreviewFetch(){
   const token = ++previewToken;
   const toggle = document.getElementById('langToggle');
@@ -192,7 +253,40 @@ async function doPreviewFetch(){
       toast(err.error);
       return;
     }
-    document.getElementById('cvFrame').srcdoc = await res.text();
+    const html = await res.text();
+    const frame = document.getElementById('cvFrame');
+    const loaded = frameLoadPromise(frame);
+    frame.srcdoc = html;
+    await loaded;
+    if (token !== previewToken) return;
+
+    let contentHeight;
+    try { contentHeight = frame.contentDocument.body.scrollHeight; } catch (e) { return; }
+    currentPages = Math.max(1, Math.ceil((contentHeight - 2) / PAGE_HEIGHT_PX)); // -2px tolerancia de redondeo
+    updatePageCountUI(currentPages);
+
+    if (currentPages <= 1) {
+      showSinglePageMode();
+      applyScale();
+      return;
+    }
+
+    // 2+ páginas: pedir el PDF real paginado y mostrarlo como imágenes.
+    const pagesRes = await fetch('/api/preview-pages', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({data: cv, lang: previewLang}),
+    });
+    if (token !== previewToken) return;
+    if (!pagesRes.ok) {
+      const err = await pagesRes.json().catch(() => ({error: 'No se pudo generar la vista de páginas.'}));
+      toast(err.error);
+      return;
+    }
+    const json = await pagesRes.json();
+    renderPageImages(json.pages);
+    showMultiPageMode();
+    applyScale();
   } finally {
     if (token === previewToken) toggle.classList.remove('loading');
   }
@@ -220,7 +314,7 @@ document.getElementById('langToggle').addEventListener('click', function(e){
 function fillStaticFields(){
   document.querySelectorAll('[data-path]').forEach(el => {
     const path = el.dataset.path;
-    if (path.includes('habilidades') || path.includes('experiencia') || path.includes('educacion') || path.includes('cursos')) return;
+    if (path.startsWith('habilidades.') || path.startsWith('experiencia.') || path.startsWith('educacion.') || path.startsWith('cursos.')) return;
     const val = getPath(cv, path);
     if (val != null) el.value = val;
   });
@@ -387,37 +481,41 @@ document.getElementById('editorPanel').addEventListener('input', function(e){
   updatePreview();
 });
 
-/* ---------- Escala de la vista previa ---------- */
-const PAGE_HEIGHT_PX = 1122.5; // 297mm a 96dpi -- misma constante que usa applyScale
+/* ---------- Escala y paginado de la vista previa ---------- */
+const PAGE_WIDTH_PX = 793.7;   // 210mm a 96dpi
+const PAGE_HEIGHT_PX = 1122.5; // 297mm a 96dpi
+let currentPages = 1;
 
 function applyScale(){
   const panel = document.querySelector('.preview-panel');
-  const pageWidthPx = 793.7;   // 210mm a 96dpi
   // .preview-panel tiene padding:36px 24px -- se resta el padding real (no un buffer aproximado)
   const availableWidth = panel.clientWidth - 48;
   const availableHeight = panel.clientHeight - 72;
-  // Achica por ancho Y por alto (lo que sea más chico) para que la hoja
-  // entera entre siempre en el panel, sin scroll aunque la ventana sea baja.
-  const scale = Math.min(availableWidth / pageWidthPx, availableHeight / PAGE_HEIGHT_PX, 1);
-  const viewport = document.getElementById('pageViewport');
-  viewport.style.transform = 'scale(' + scale + ')';
-  viewport.style.width = (pageWidthPx * scale) + 'px';
-  viewport.style.height = (PAGE_HEIGHT_PX * scale) + 'px';
+  const widthScale = availableWidth / PAGE_WIDTH_PX;
+
+  if (currentPages <= 1) {
+    // 1 página entra completa sin scroll (ancho Y alto).
+    const scale = Math.min(widthScale, availableHeight / PAGE_HEIGHT_PX, 1);
+    // El shell reserva el espacio YA escalado (para el layout/centrado del panel).
+    // page-viewport queda siempre a tamaño natural y es el único que se transforma
+    // -- ver el comentario en el CSS de por qué no van los dos en el mismo elemento.
+    const shell = document.getElementById('pageShell');
+    shell.style.width = (PAGE_WIDTH_PX * scale) + 'px';
+    shell.style.height = (PAGE_HEIGHT_PX * scale) + 'px';
+    document.getElementById('pageViewport').style.transform = 'scale(' + scale + ')';
+  } else {
+    // 2+ páginas: no tiene sentido achicar por alto (la hoja se haría
+    // ilegible) -- se escala solo por ancho y el panel scrollea
+    // verticalmente, como cualquier preview de documento. Son <img>, no
+    // iframes de tamaño fijo, así que un simple width alcanza (sin el
+    // truco de page-shell/transform que necesita el iframe).
+    const scale = Math.min(widthScale, 1);
+    document.querySelectorAll('#pagesImages img').forEach(img => {
+      img.style.width = (PAGE_WIDTH_PX * scale) + 'px';
+    });
+  }
 }
 window.addEventListener('resize', applyScale);
-
-/* ---------- Aviso de overflow a 2+ páginas ---------- */
-function checkPageOverflow(){
-  const frame = document.getElementById('cvFrame');
-  let overflows = false;
-  try {
-    overflows = frame.contentDocument.body.scrollHeight > PAGE_HEIGHT_PX + 2; // +2px de tolerancia por redondeo
-  } catch (e) {
-    return; // srcdoc es same-origin, no debería pasar; si pasa, no rompemos nada
-  }
-  document.getElementById('overflowWarning').classList.toggle('show', overflows);
-}
-document.getElementById('cvFrame').addEventListener('load', checkPageOverflow);
 
 /* ---------- Toast ---------- */
 function toast(msg){
