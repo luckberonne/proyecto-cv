@@ -1,0 +1,4 @@
+flask
+deep-translator
+pymupdf
+# weasyprint  # opcional: mejor calidad de PDF; si no está, se usa Chrome/Edge como fallback

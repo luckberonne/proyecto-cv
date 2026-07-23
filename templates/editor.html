@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Editor de CV — Lucas Beronne</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --accent:#2f6fed;
+  --accent-dark:#1f4fcf;
+  --bg:#eef1f5;
+  --panel-bg:#ffffff;
+  --border:#dde1e7;
+  --text:#1f2328;
+  --text-muted:#6b7076;
+  --danger:#d64545;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;background:var(--bg);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--text);}
+.app-shell{display:flex;flex-direction:column;height:100vh;}
+.toolbar{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:#fff;border-bottom:1px solid var(--border);flex-shrink:0;gap:12px;}
+.toolbar-title{font-weight:700;font-size:15px;}
+.toolbar-title span{color:var(--accent);}
+.toolbar-sub{font-size:11.5px;color:var(--text-muted);margin-top:2px;}
+.toolbar-actions{display:flex;align-items:center;gap:10px;}
+.toast{font-size:12px;color:#2a9d5c;opacity:0;transition:opacity .3s;}
+.toast.show{opacity:1;}
+.overflow-warning{font-size:12px;font-weight:700;color:#92400e;background:#fff4e5;border:1px solid #f3d19e;border-radius:6px;padding:6px 10px;display:none;}
+.overflow-warning.show{display:inline-block;}
+.lang-toggle{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;}
+.lang-btn{border:none;background:#fff;color:var(--text-muted);padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+.lang-btn.active{background:var(--accent);color:#fff;}
+.lang-toggle.loading .lang-btn.active{opacity:.55;cursor:wait;}
+.btn{border:none;border-radius:7px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s;}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-primary:hover{background:var(--accent-dark);}
+.btn-secondary{background:#fff;color:var(--accent);border:1px solid var(--accent);}
+.btn-secondary:hover{background:#eef3ff;}
+.btn:disabled{opacity:.6;cursor:default;}
+.workspace{flex:1;display:flex;overflow:hidden;}
+.editor-panel{width:420px;flex-shrink:0;background:var(--panel-bg);border-right:1px solid var(--border);overflow-y:auto;padding:22px;}
+.preview-panel{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:36px 24px;}
+.page-viewport{transform-origin:top left;box-shadow:0 12px 40px rgba(20,25,40,.18);background:#fff;}
+#cvFrame{width:210mm;height:297mm;border:none;display:block;}
+
+.editor-section{margin-bottom:28px;}
+.editor-section h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);margin:0 0 14px 0;padding-bottom:6px;border-bottom:1px solid var(--border);}
+label{display:block;font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:12px;}
+label span{display:block;margin-bottom:4px;}
+label input, label textarea{display:block;width:100%;padding:8px 10px;font-size:13px;font-family:inherit;color:var(--text);border:1px solid var(--border);border-radius:6px;box-sizing:border-box;}
+label textarea{resize:vertical;min-height:70px;}
+input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,237,.12);}
+.field-row{display:flex;gap:10px;}
+.field-row label{flex:1;}
+.chip-row{display:flex;gap:6px;align-items:center;margin-bottom:8px;}
+.chip-row input{flex:1;padding:7px 9px;font-size:12.5px;border:1px solid var(--border);border-radius:6px;font-family:inherit;}
+.icon-btn{width:26px;height:26px;border:1px solid var(--border);background:#fff;border-radius:6px;cursor:pointer;font-size:12px;color:var(--text-muted);flex-shrink:0;line-height:1;}
+.icon-btn:hover{background:#f2f4f7;}
+.icon-btn.danger{color:var(--danger);}
+.icon-btn.danger:hover{background:#fdecec;border-color:#f3b8b8;}
+.btn-add{display:block;width:100%;margin-top:4px;padding:9px;background:#eef3ff;color:var(--accent);border:1px dashed #b9cdfb;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;}
+.btn-add:hover{background:#e3ebff;}
+.btn-add-sm{margin-top:2px;padding:6px 10px;background:#eef3ff;color:var(--accent);border:1px dashed #b9cdfb;border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit;}
+.card{background:#f8f9fb;border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px;}
+.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.card-index{font-size:12px;font-weight:700;color:var(--text);}
+.card-actions{display:flex;gap:5px;}
+.bullets-edit{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);}
+.mini-label{display:block;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+.foto-row{display:flex;align-items:center;gap:12px;margin-bottom:18px;}
+.foto-thumb{width:56px;height:56px;border-radius:50%;overflow:hidden;background:#eef1f5;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid var(--border);}
+.foto-thumb img{width:100%;height:100%;object-fit:cover;}
+.no-photo{font-size:8.5px;color:var(--text-muted);text-align:center;}
+.foto-actions{display:flex;flex-direction:column;gap:6px;font-size:11px;}
+.link-btn{background:none;border:none;color:var(--accent);font-size:11.5px;cursor:pointer;padding:0;text-align:left;font-family:inherit;}
+
+@media (max-width:900px){
+  .workspace{flex-direction:column;}
+  .editor-panel{width:100%;max-height:48vh;border-right:none;border-bottom:1px solid var(--border);}
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="toolbar">
+    <div>
+      <div class="toolbar-title">Editor de <span>CV</span></div>
+      <div class="toolbar-sub">La vista previa (a la derecha) la renderiza generar_cv.py</div>
+    </div>
+    <div class="toolbar-actions">
+      <span class="overflow-warning" id="overflowWarning">⚠ Se pasa de 1 página</span>
+      <span class="toast" id="toast"></span>
+      <div class="lang-toggle" id="langToggle">
+        <button class="lang-btn active" data-lang="es">Vista ES</button>
+        <button class="lang-btn" data-lang="en">Vista EN</button>
+      </div>
+      <button id="saveBtn" class="btn btn-secondary">Guardar</button>
+      <button id="exportBtn" class="btn btn-primary">Exportar PDF</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="editor-panel" id="editorPanel">
+
+      <div class="editor-section">
+        <h2>Datos personales</h2>
+        <div class="foto-row">
+          <div class="foto-thumb" id="fotoThumb"></div>
+          <div class="foto-actions">
+            <input type="file" id="fotoInput" accept="image/*">
+            <button class="link-btn" id="fotoRemoveBtn">Quitar foto</button>
+          </div>
+        </div>
+        <label><span>Nombre</span><input type="text" data-path="nombre"></label>
+        <label><span>Rol / título</span><input type="text" data-path="rol"></label>
+      </div>
+
+      <div class="editor-section">
+        <h2>Contacto</h2>
+        <label><span>Teléfono</span><input type="text" data-path="contacto.telefono"></label>
+        <label><span>Email</span><input type="text" data-path="contacto.email"></label>
+        <label><span>LinkedIn</span><input type="text" data-path="contacto.linkedin"></label>
+        <label><span>Sitio web / portfolio</span><input type="text" data-path="contacto.web"></label>
+        <label><span>Ubicación</span><input type="text" data-path="contacto.ubicacion"></label>
+        <label><span>Etiqueta del link (sección Web)</span><input type="text" data-path="portfolio_label"></label>
+      </div>
+
+      <div class="editor-section">
+        <h2>Sobre mí</h2>
+        <label><textarea data-path="sobre_mi" rows="5"></textarea></label>
+      </div>
+
+      <div class="editor-section">
+        <h2>Habilidades</h2>
+        <div id="habilidadesForm"></div>
+      </div>
+
+      <div class="editor-section">
+        <h2>Experiencia</h2>
+        <div id="experienciaForm"></div>
+      </div>
+
+      <div class="editor-section">
+        <h2>Educación</h2>
+        <div id="educacionForm"></div>
+      </div>
+
+      <div class="editor-section">
+        <h2>Cursos</h2>
+        <div id="cursosForm"></div>
+      </div>
+
+    </aside>
+
+    <main class="preview-panel">
+      <div class="page-viewport" id="pageViewport">
+        <iframe id="cvFrame"></iframe>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const cv = {{ data | tojson }};
+
+function escAttr(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+function getPath(obj, path){ return path.split('.').reduce((cur,p)=>cur==null?cur:cur[p], obj); }
+function setPath(obj, path, value){
+  const parts = path.split('.');
+  let cur = obj;
+  for (let i=0;i<parts.length-1;i++){ cur = cur[parts[i]]; }
+  cur[parts[parts.length-1]] = value;
+}
+
+/* ---------- Vista previa (renderizada por el servidor, misma plantilla que --en) ---------- */
+let previewLang = 'es';
+let previewTimer = null;
+let previewToken = 0;
+async function doPreviewFetch(){
+  const token = ++previewToken;
+  const toggle = document.getElementById('langToggle');
+  if (previewLang === 'en') toggle.classList.add('loading');
+  try {
+    const res = await fetch('/api/preview', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({data: cv, lang: previewLang}),
+    });
+    if (token !== previewToken) return; // llegó una respuesta más vieja que la última pedida
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({error: 'No se pudo traducir la vista previa.'}));
+      toast(err.error);
+      return;
+    }
+    document.getElementById('cvFrame').srcdoc = await res.text();
+  } finally {
+    if (token === previewToken) toggle.classList.remove('loading');
+  }
+}
+function updatePreview(immediate){
+  clearTimeout(previewTimer);
+  if (immediate) { doPreviewFetch(); return; }
+  // EN traduce por API en cada request -- debounce más largo para no golpearla en cada tecla.
+  previewTimer = setTimeout(doPreviewFetch, previewLang === 'en' ? 900 : 250);
+}
+function updateExportBtnLabel(){
+  document.getElementById('exportBtn').textContent =
+    previewLang === 'en' ? 'Exportar PDF (EN)' : 'Exportar PDF (ES)';
+}
+document.getElementById('langToggle').addEventListener('click', function(e){
+  const btn = e.target.closest('.lang-btn');
+  if (!btn || btn.classList.contains('active')) return;
+  previewLang = btn.dataset.lang;
+  this.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b === btn));
+  updatePreview(true);
+  updateExportBtnLabel();
+});
+
+/* ---------- Formulario: campos estáticos ---------- */
+function fillStaticFields(){
+  document.querySelectorAll('[data-path]').forEach(el => {
+    const path = el.dataset.path;
+    if (path.includes('habilidades') || path.includes('experiencia') || path.includes('educacion') || path.includes('cursos')) return;
+    const val = getPath(cv, path);
+    if (val != null) el.value = val;
+  });
+}
+
+/* ---------- Formulario: secciones dinámicas ---------- */
+function moveItem(section, i, dir){
+  const arr = cv[section];
+  const j = i + dir;
+  if (j < 0 || j >= arr.length) return;
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  rerenderSection(section);
+}
+function removeItem(section, i){
+  cv[section].splice(i, 1);
+  rerenderSection(section);
+}
+function rerenderSection(section){
+  ({
+    habilidades: renderHabilidadesForm,
+    experiencia: renderExperienciaForm,
+    educacion: renderEducacionForm,
+    cursos: renderCursosForm
+  })[section]();
+  updatePreview();
+}
+
+function renderHabilidadesForm(){
+  const el = document.getElementById('habilidadesForm');
+  el.innerHTML = cv.habilidades.map((s,i) => `
+    <div class="chip-row">
+      <input type="text" data-path="habilidades.${i}" value="${escAttr(s)}">
+      <button class="icon-btn" onclick="moveItem('habilidades',${i},-1)" title="Subir">&uarr;</button>
+      <button class="icon-btn" onclick="moveItem('habilidades',${i},1)" title="Bajar">&darr;</button>
+      <button class="icon-btn danger" onclick="removeItem('habilidades',${i})" title="Eliminar">&times;</button>
+    </div>
+  `).join('') + `<button class="btn-add" onclick="addHabilidad()">+ Agregar habilidad</button>`;
+}
+function addHabilidad(){
+  cv.habilidades.push('Nueva habilidad');
+  rerenderSection('habilidades');
+}
+
+function renderExperienciaForm(){
+  const el = document.getElementById('experienciaForm');
+  el.innerHTML = cv.experiencia.map((e,i) => `
+    <div class="card">
+      <div class="card-head">
+        <span class="card-index">Experiencia ${i+1}</span>
+        <div class="card-actions">
+          <button class="icon-btn" onclick="moveItem('experiencia',${i},-1)" title="Subir">&uarr;</button>
+          <button class="icon-btn" onclick="moveItem('experiencia',${i},1)" title="Bajar">&darr;</button>
+          <button class="icon-btn danger" onclick="removeItem('experiencia',${i})" title="Eliminar">&times;</button>
+        </div>
+      </div>
+      <label><span>Título</span><input type="text" data-path="experiencia.${i}.titulo" value="${escAttr(e.titulo)}"></label>
+      <label><span>Empresa</span><input type="text" data-path="experiencia.${i}.empresa" value="${escAttr(e.empresa)}"></label>
+      <div class="field-row">
+        <label><span>Fecha</span><input type="text" data-path="experiencia.${i}.fecha" value="${escAttr(e.fecha)}"></label>
+        <label><span>Lugar</span><input type="text" data-path="experiencia.${i}.lugar" value="${escAttr(e.lugar)}"></label>
+      </div>
+      <div class="bullets-edit">
+        <span class="mini-label">Bullets</span>
+        ${e.bullets.map((b,j) => `
+          <div class="chip-row">
+            <input type="text" data-path="experiencia.${i}.bullets.${j}" value="${escAttr(b)}">
+            <button class="icon-btn danger" onclick="removeBullet(${i},${j})" title="Eliminar">&times;</button>
+          </div>
+        `).join('')}
+        <button class="btn-add-sm" onclick="addBullet(${i})">+ Agregar bullet</button>
+      </div>
+    </div>
+  `).join('') + `<button class="btn-add" onclick="addExperiencia()">+ Agregar experiencia</button>`;
+}
+function addExperiencia(){
+  cv.experiencia.push({titulo:'Nuevo puesto', empresa:'Empresa', fecha:'MM/AAAA - Presente', lugar:'Ciudad, País', bullets:['Detalle de la tarea']});
+  rerenderSection('experiencia');
+}
+function addBullet(i){
+  cv.experiencia[i].bullets.push('Nuevo logro o tarea');
+  rerenderSection('experiencia');
+}
+function removeBullet(i,j){
+  cv.experiencia[i].bullets.splice(j,1);
+  rerenderSection('experiencia');
+}
+
+function renderEducacionForm(){
+  const el = document.getElementById('educacionForm');
+  el.innerHTML = cv.educacion.map((e,i) => `
+    <div class="card">
+      <div class="card-head">
+        <span class="card-index">Educación ${i+1}</span>
+        <div class="card-actions">
+          <button class="icon-btn" onclick="moveItem('educacion',${i},-1)" title="Subir">&uarr;</button>
+          <button class="icon-btn" onclick="moveItem('educacion',${i},1)" title="Bajar">&darr;</button>
+          <button class="icon-btn danger" onclick="removeItem('educacion',${i})" title="Eliminar">&times;</button>
+        </div>
+      </div>
+      <label><span>Título</span><input type="text" data-path="educacion.${i}.titulo" value="${escAttr(e.titulo)}"></label>
+      <label><span>Institución</span><input type="text" data-path="educacion.${i}.institucion" value="${escAttr(e.institucion)}"></label>
+      <div class="field-row">
+        <label><span>Fecha</span><input type="text" data-path="educacion.${i}.fecha" value="${escAttr(e.fecha)}"></label>
+        <label><span>Lugar</span><input type="text" data-path="educacion.${i}.lugar" value="${escAttr(e.lugar)}"></label>
+      </div>
+    </div>
+  `).join('') + `<button class="btn-add" onclick="addEducacion()">+ Agregar educación</button>`;
+}
+function addEducacion(){
+  cv.educacion.push({titulo:'Título de estudio', institucion:'Institución', fecha:'MM/AAAA - Presente', lugar:'Ciudad, País'});
+  rerenderSection('educacion');
+}
+
+function renderCursosForm(){
+  const el = document.getElementById('cursosForm');
+  el.innerHTML = cv.cursos.map((c,i) => `
+    <div class="card">
+      <div class="card-head">
+        <span class="card-index">Curso ${i+1}</span>
+        <div class="card-actions">
+          <button class="icon-btn" onclick="moveItem('cursos',${i},-1)" title="Subir">&uarr;</button>
+          <button class="icon-btn" onclick="moveItem('cursos',${i},1)" title="Bajar">&darr;</button>
+          <button class="icon-btn danger" onclick="removeItem('cursos',${i})" title="Eliminar">&times;</button>
+        </div>
+      </div>
+      <label><span>Título</span><input type="text" data-path="cursos.${i}.titulo" value="${escAttr(c.titulo)}"></label>
+      <label><span>Institución</span><input type="text" data-path="cursos.${i}.institucion" value="${escAttr(c.institucion)}"></label>
+    </div>
+  `).join('') + `<button class="btn-add" onclick="addCurso()">+ Agregar curso</button>`;
+}
+function addCurso(){
+  cv.cursos.push({titulo:'Nombre del curso', institucion:'Institución'});
+  rerenderSection('cursos');
+}
+
+/* ---------- Foto ---------- */
+function fotoSrc(foto){
+  if (!foto) return '';
+  return foto.startsWith('data:') ? foto : '/' + foto;
+}
+function renderFotoThumb(){
+  const el = document.getElementById('fotoThumb');
+  el.innerHTML = cv.foto ? `<img src="${fotoSrc(cv.foto)}" alt="Foto">` : `<span class="no-photo">Sin foto</span>`;
+}
+document.getElementById('fotoInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(){ cv.foto = reader.result; updatePreview(); renderFotoThumb(); };
+  reader.readAsDataURL(file);
+});
+document.getElementById('fotoRemoveBtn').addEventListener('click', function(){
+  cv.foto = null;
+  document.getElementById('fotoInput').value = '';
+  updatePreview();
+  renderFotoThumb();
+});
+
+/* ---------- Edición de campos vía delegación ---------- */
+document.getElementById('editorPanel').addEventListener('input', function(e){
+  const path = e.target.dataset.path;
+  if (!path) return;
+  setPath(cv, path, e.target.value);
+  updatePreview();
+});
+
+/* ---------- Escala de la vista previa ---------- */
+const PAGE_HEIGHT_PX = 1122.5; // 297mm a 96dpi -- misma constante que usa applyScale
+
+function applyScale(){
+  const panel = document.querySelector('.preview-panel');
+  const pageWidthPx = 793.7;   // 210mm a 96dpi
+  // .preview-panel tiene padding:36px 24px -- se resta el padding real (no un buffer aproximado)
+  const availableWidth = panel.clientWidth - 48;
+  const availableHeight = panel.clientHeight - 72;
+  // Achica por ancho Y por alto (lo que sea más chico) para que la hoja
+  // entera entre siempre en el panel, sin scroll aunque la ventana sea baja.
+  const scale = Math.min(availableWidth / pageWidthPx, availableHeight / PAGE_HEIGHT_PX, 1);
+  const viewport = document.getElementById('pageViewport');
+  viewport.style.transform = 'scale(' + scale + ')';
+  viewport.style.width = (pageWidthPx * scale) + 'px';
+  viewport.style.height = (PAGE_HEIGHT_PX * scale) + 'px';
+}
+window.addEventListener('resize', applyScale);
+
+/* ---------- Aviso de overflow a 2+ páginas ---------- */
+function checkPageOverflow(){
+  const frame = document.getElementById('cvFrame');
+  let overflows = false;
+  try {
+    overflows = frame.contentDocument.body.scrollHeight > PAGE_HEIGHT_PX + 2; // +2px de tolerancia por redondeo
+  } catch (e) {
+    return; // srcdoc es same-origin, no debería pasar; si pasa, no rompemos nada
+  }
+  document.getElementById('overflowWarning').classList.toggle('show', overflows);
+}
+document.getElementById('cvFrame').addEventListener('load', checkPageOverflow);
+
+/* ---------- Toast ---------- */
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+/* ---------- Guardar ---------- */
+document.getElementById('saveBtn').addEventListener('click', async function(){
+  const res = await fetch('/api/save', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({data: cv}),
+  });
+  const json = await res.json();
+  if (json.foto) { cv.foto = json.foto; renderFotoThumb(); }
+  toast('Guardado ✓');
+});
+
+/* ---------- Exportar PDF (ES / EN) ---------- */
+async function exportPdf(lang, btn){
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = lang === 'en' ? 'Traduciendo...' : 'Generando...';
+  try {
+    const res = await fetch('/api/export', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({data: cv, lang}),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({error: 'Error desconocido'}));
+      alert(err.error || 'Hubo un error generando el PDF.');
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = lang === 'en' ? 'CV-generado-en.pdf' : 'CV-generado.pdf';
+    a.click();
+    URL.revokeObjectURL(url);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+}
+document.getElementById('exportBtn').addEventListener('click', function(){ exportPdf(previewLang, this); });
+
+/* ---------- Init ---------- */
+fillStaticFields();
+renderHabilidadesForm();
+renderExperienciaForm();
+renderEducacionForm();
+renderCursosForm();
+renderFotoThumb();
+updatePreview();
+updateExportBtnLabel();
+applyScale();
+</script>
+</body>
+</html>
