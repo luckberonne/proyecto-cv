@@ -125,6 +125,34 @@ PythonAnywhere, etc.):
   persistir entre deploys; conviene chequear ese detalle del plan que
   elijas.
 
+### Con Docker (para tu propio servidor)
+
+La forma más simple de instalarlo en un servidor propio. En Linux el PDF lo
+genera **WeasyPrint** (incluido en la imagen, con sus libs de sistema y la
+fuente Liberation Sans) -- no hace falta Chrome/Edge como en Windows, y el
+resultado es visualmente idéntico.
+
+```bash
+docker compose up -d --build      # buildea y levanta en http://localhost:5000
+docker compose logs -f            # ver logs
+docker compose down               # parar
+```
+
+- **Tus datos persisten**: `docker-compose.yml` monta `./data.json` y
+  `./assets/` desde el host, así que lo que editás y **Guardás** queda en esos
+  archivos y sobrevive a un rebuild o restart del contenedor.
+- **Login opcional**: descomentá `CV_USER`/`CV_PASS` en `docker-compose.yml`
+  si el servidor va a quedar accesible desde internet (si no, queda sin auth).
+- **Sin compose**, a mano:
+  ```bash
+  docker build -t proyecto-cv .
+  docker run -d -p 5000:5000 \
+    -v "$PWD/data.json:/app/data.json" -v "$PWD/assets:/app/assets" \
+    proyecto-cv
+  ```
+- Detrás de un dominio con HTTPS: poné un reverse proxy (nginx/Caddy/Traefik)
+  delante del puerto 5000.
+
 ## Contenido de la carpeta
 
 ```
@@ -136,6 +164,8 @@ proyecto-cv/
 ├── static/favicon.svg     Ícono de la pestaña del navegador
 ├── requirements.txt       Dependencias (pip install -r requirements.txt)
 ├── Procfile               Comando de arranque para el hosting (gunicorn)
+├── Dockerfile             Imagen Docker (incluye WeasyPrint para el PDF en Linux)
+├── docker-compose.yml     Levanta el contenedor con tus datos persistidos
 ├── data.json              Tus datos editados desde la web (se crea solo, no va al repo)
 ├── CV-generado.pdf        Último PDF generado (no va al repo)
 ├── assets/

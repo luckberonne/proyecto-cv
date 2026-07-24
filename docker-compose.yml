@@ -1,0 +1,17 @@
+services:
+  cv:
+    build: .
+    ports:
+      - "5000:5000"
+    # Persisten tus datos y tu foto FUERA del contenedor: al editar y Guardar,
+    # se escriben en estos archivos del host y sobreviven a un rebuild/restart.
+    # (data.json ya existe en la carpeta; assets/ tiene tu foto.)
+    volumes:
+      - ./data.json:/app/data.json
+      - ./assets:/app/assets
+    # Login opcional para todo el sitio. Descomentá y poné tus credenciales si
+    # el servidor va a quedar accesible desde internet (si no, queda sin auth).
+    # environment:
+    #   CV_USER: tu_usuario
+    #   CV_PASS: tu_password_secreta
+    restart: unless-stopped
