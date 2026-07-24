@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <title>Editor de CV — Lucas Beronne</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Generador de CV en PDF con texto real, seleccionable y apto para ATS.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <style>
 :root{
   --accent:#2f6fed;
@@ -47,7 +50,12 @@ en el elemento sticky se ve un resto del contenido de atrás al scrollear. */
 .tab-btn.active{background:var(--accent);color:#fff;}
 .tab-panel{display:none;}
 .tab-panel.active{display:block;}
-.preview-panel{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:36px 24px;}
+.preview-panel{flex:1;overflow:auto;display:flex;justify-content:safe center;align-items:flex-start;padding:36px 24px;}
+.zoom-controls{display:flex;align-items:center;gap:2px;background:#f2f4f7;border:1px solid var(--border);border-radius:6px;padding:2px;}
+.zoom-btn{width:24px;height:24px;border:none;background:transparent;border-radius:4px;font-size:15px;font-weight:700;color:var(--text-muted);cursor:pointer;line-height:1;font-family:inherit;}
+.zoom-btn:hover{background:#e7eaf0;color:var(--text);}
+.zoom-level{font-size:12px;font-weight:700;color:var(--text-muted);min-width:40px;text-align:center;cursor:pointer;user-select:none;}
+.zoom-level:hover{color:var(--text);}
 /* .page-shell reserva el espacio YA escalado (lo pone JS) y recorta cualquier
 resto de redondeo; .page-viewport siempre queda a tamaño NATURAL (210mm) y
 es el único que lleva el transform:scale -- si el tamaño escalado se pusiera
@@ -117,6 +125,11 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
       <div class="toolbar-sub">La vista previa (a la derecha) la renderiza generar_cv.py</div>
     </div>
     <div class="toolbar-actions">
+      <div class="zoom-controls" id="zoomControls">
+        <button type="button" class="zoom-btn" id="zoomOutBtn" title="Alejar">−</button>
+        <span class="zoom-level" id="zoomLevel" title="Restablecer zoom">100%</span>
+        <button type="button" class="zoom-btn" id="zoomInBtn" title="Acercar">+</button>
+      </div>
       <span class="page-count" id="pageCount"></span>
       <span class="toast" id="toast"></span>
       <div class="lang-toggle" id="langToggle">
@@ -168,7 +181,7 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
           <label><span>Teléfono</span><input type="text" data-path="contacto.telefono"></label>
           <label><span>Email</span><input type="text" data-path="contacto.email"></label>
           <label><span>LinkedIn (URL, o "[texto](url)" para un link con otro texto)</span><input type="text" data-path="contacto.linkedin"></label>
-          <label><span>Otros (encabezado -- mismo formato que LinkedIn)</span><input type="text" data-path="contacto.web"></label>
+          <label><span>Otros</span><input type="text" data-path="contacto.web"></label>
           <label><span>Ubicación</span><input type="text" data-path="contacto.ubicacion"></label>
         </div>
 
@@ -630,6 +643,34 @@ const PAGE_WIDTH_PX = 793.7;   // 210mm a 96dpi
 const PAGE_HEIGHT_PX = 1122.5; // 297mm a 96dpi
 let currentPages = 1;
 
+// Zoom manual del usuario, multiplica el escalado de "ajustar al panel".
+// 100% = como se ve por defecto (ajustada), no el tamaño físico real de la hoja.
+const ZOOM_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+let zoomLevel = 1;
+
+function updateZoomLabel(){
+  document.getElementById('zoomLevel').textContent = Math.round(zoomLevel * 100) + '%';
+}
+function setZoom(level){
+  zoomLevel = level;
+  updateZoomLabel();
+  applyScale();
+}
+function zoomStep(direction){
+  // Salta al escalón más cercano en la dirección pedida (no simplemente +/- fijo)
+  // para que quede prolijo aunque el zoom actual no sea uno de los escalones.
+  if (direction > 0) {
+    const next = ZOOM_STEPS.find(v => v > zoomLevel + 1e-6);
+    setZoom(next ?? ZOOM_STEPS[ZOOM_STEPS.length - 1]);
+  } else {
+    const prev = [...ZOOM_STEPS].reverse().find(v => v < zoomLevel - 1e-6);
+    setZoom(prev ?? ZOOM_STEPS[0]);
+  }
+}
+document.getElementById('zoomOutBtn').addEventListener('click', () => zoomStep(-1));
+document.getElementById('zoomInBtn').addEventListener('click', () => zoomStep(1));
+document.getElementById('zoomLevel').addEventListener('click', () => setZoom(1));
+
 function applyScale(){
   const panel = document.querySelector('.preview-panel');
   // .preview-panel tiene padding:36px 24px -- se resta el padding real (no un buffer aproximado)
@@ -638,8 +679,9 @@ function applyScale(){
   const widthScale = availableWidth / PAGE_WIDTH_PX;
 
   if (currentPages <= 1) {
-    // 1 página entra completa sin scroll (ancho Y alto).
-    const scale = Math.min(widthScale, availableHeight / PAGE_HEIGHT_PX, 1);
+    // 1 página entra completa sin scroll (ancho Y alto) antes del zoom manual.
+    const fitScale = Math.min(widthScale, availableHeight / PAGE_HEIGHT_PX, 1);
+    const scale = fitScale * zoomLevel;
     // El shell reserva el espacio YA escalado (para el layout/centrado del panel).
     // page-viewport queda siempre a tamaño natural y es el único que se transforma
     // -- ver el comentario en el CSS de por qué no van los dos en el mismo elemento.
@@ -653,7 +695,8 @@ function applyScale(){
     // verticalmente, como cualquier preview de documento. Son <img>, no
     // iframes de tamaño fijo, así que un simple width alcanza (sin el
     // truco de page-shell/transform que necesita el iframe).
-    const scale = Math.min(widthScale, 1);
+    const fitScale = Math.min(widthScale, 1);
+    const scale = fitScale * zoomLevel;
     document.querySelectorAll('#pagesImages img').forEach(img => {
       img.style.width = (PAGE_WIDTH_PX * scale) + 'px';
     });

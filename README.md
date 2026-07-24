@@ -98,6 +98,33 @@ pip install pymupdf             # limpia el header de impresión del fallback Ch
 pip install deep-translator     # para --en
 ```
 
+## Publicar la web
+
+`data.json`, `assets/foto.*` y los `CV-generado*.pdf` están en `.gitignore`
+(no se suben al repo) porque tienen tus datos personales y tu foto -- si el
+repo va a ser público, mejor así. El `DATA` seed de `generar_cv.py` (lo que
+se usa si no hay `data.json`) quedó con los campos de contacto vacíos por lo
+mismo. En el primer uso (local o ya desplegado) completá tus datos desde la
+interfaz web y **Guardar** -- ahí se crea `data.json` con tu información real
+en el servidor donde corra la app.
+
+Para desplegarla en un hosting que corra Python (Render, Railway, Fly.io,
+PythonAnywhere, etc.):
+- Ya incluye `Procfile` (`web: gunicorn app:app`) y `gunicorn` está en
+  `requirements.txt` -- la mayoría de esos hostings lo detectan solo.
+- `app.py` lee el puerto de la variable de entorno `PORT` (la mayoría de los
+  hostings la define sola) y el modo debug de `FLASK_DEBUG` (dejarla sin
+  definir = debug apagado, correcto para producción).
+- **No hay login.** Cualquiera con la URL puede editar y guardar tus datos
+  (`/api/save`) o generar PDFs. Si vas a publicar la URL, definí las
+  variables de entorno `CV_USER` y `CV_PASS` en el hosting para activar un
+  login HTTP Basic que protege todo el sitio; si no las definís, queda sin
+  auth (igual que en local).
+- El disco de algunos hostings gratuitos es efímero (se borra en cada
+  redeploy) -- si es tu caso, `data.json` y la foto subida no van a
+  persistir entre deploys; conviene chequear ese detalle del plan que
+  elijas.
+
 ## Contenido de la carpeta
 
 ```
@@ -106,11 +133,13 @@ proyecto-cv/
 │                         traducción y generación de PDF
 ├── app.py                Interfaz web (Flask) sobre generar_cv.py
 ├── templates/editor.html  Página del editor
+├── static/favicon.svg     Ícono de la pestaña del navegador
 ├── requirements.txt       Dependencias (pip install -r requirements.txt)
-├── data.json              Tus datos editados desde la web (se crea solo)
-├── CV-generado.pdf        Último PDF generado
+├── Procfile               Comando de arranque para el hosting (gunicorn)
+├── data.json              Tus datos editados desde la web (se crea solo, no va al repo)
+├── CV-generado.pdf        Último PDF generado (no va al repo)
 ├── assets/
-│   └── foto.jpg            Tu foto
+│   └── foto.jpg            Tu foto (no va al repo)
 └── README.md                Este archivo
 ```
 

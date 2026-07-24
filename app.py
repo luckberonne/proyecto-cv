@@ -12,6 +12,7 @@ Requisitos: pip install flask deep-translator
 Uso: python app.py   ->  abrí http://localhost:5000
 """
 import base64
+import hmac
 import os
 import uuid
 
@@ -21,6 +22,27 @@ import generar_cv as g
 
 app = Flask(__name__)
 ASSETS_DIR = os.path.join(g.BASE_DIR, "assets")
+
+# Auth opcional: si publicás esto en internet, cualquiera con la URL puede
+# editar/guardar tus datos (no hay login). Definiendo CV_USER y CV_PASS como
+# variables de entorno se activa un login HTTP Basic para todo el sitio; si
+# no están definidas, queda sin auth (igual que en local).
+CV_USER = os.environ.get("CV_USER")
+CV_PASS = os.environ.get("CV_PASS")
+
+
+@app.before_request
+def _require_auth():
+    if not CV_USER or not CV_PASS:
+        return None
+    auth = request.authorization
+    ok = (
+        auth
+        and hmac.compare_digest(auth.username, CV_USER)
+        and hmac.compare_digest(auth.password, CV_PASS)
+    )
+    if not ok:
+        return ("Autenticación requerida", 401, {"WWW-Authenticate": 'Basic realm="CV"'})
 
 
 def _apply_lang(data, lang):
@@ -131,4 +153,6 @@ def export():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    debug = os.environ.get("FLASK_DEBUG") == "1"
+    app.run(host="0.0.0.0", port=port, debug=debug)

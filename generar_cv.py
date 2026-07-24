@@ -38,13 +38,17 @@ DATA = {
     "fuente": "",  # clave de _FUENTES o "" = la fuente de la plantilla
     "tamano_letra": "normal",  # "pequeno" | "normal" (default) | "grande"
     "foto_tamano": "normal",  # "pequena" (48px) | "normal" (64px, default) | "grande" (88px)
-    "foto": "assets/foto.jpg",  # ruta a tu foto (dejar "" para no mostrar foto)
+    "foto": "",  # ruta a tu foto, ej "assets/foto.jpg" (dejar "" para no mostrar foto)
+    # Este DATA es solo el seed que se usa si NO existe data.json (ver load_data()
+    # más abajo) -- data.json está en .gitignore, así que tus datos reales de
+    # contacto viven ahí (o los cargás una vez desde la interfaz web) y nunca
+    # quedan en el código fuente versionado.
     "contacto": {
-        "telefono": "+54 9 11 3333-3435",
-        "email": "lucasberonne@gmail.com",
-        "linkedin": "https://www.linkedin.com/in/lucas-beronne/",
-        "web": "https://github.com/luckberonne",
-        "ubicacion": "CABA, Argentina",
+        "telefono": "",
+        "email": "",
+        "linkedin": "",
+        "web": "",
+        "ubicacion": "",
     },
     "sobre_mi": (
         "Desarrollador fullstack con más de 5 años de experiencia construyendo "
