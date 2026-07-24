@@ -144,12 +144,15 @@ def export():
     if err:
         return err
 
+    # Archivo en disco: nombre fijo (gitignored). Lo que ve el usuario al
+    # descargar es download_name, armado desde su nombre (LucasBeronne-CV.pdf).
     filename = f"CV-generado{'-en' if lang == 'en' else ''}.pdf"
+    download = g.export_filename(payload["data"].get("nombre", ""), lang)
     try:
         path = g.make_pdf(data, g.LABELS[lang], filename)
     except RuntimeError as e:
         return jsonify(error=str(e)), 500
-    return send_file(path, as_attachment=True, download_name=filename)
+    return send_file(path, as_attachment=True, download_name=download)
 
 
 if __name__ == "__main__":

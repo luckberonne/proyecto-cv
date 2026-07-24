@@ -631,6 +631,24 @@ def _whatsapp_link(phone):
     return f'<a href="https://wa.me/{digits}">{escape(phone)}</a>'
 
 
+def export_filename(nombre, lang="es"):
+    """Nombre del PDF descargado: PrimerNombrePrimerApellido-CV.pdf (es) o
+    -Resume.pdf (en). Toma la 1ª y la última palabra del campo nombre e ignora
+    lo del medio (segundos nombres/apellidos): "Lucas Ariel Beronne" -> LucasBeronne.
+    ponytail: heurística 1ª+última palabra -- un nombre con 2 apellidos
+    ("Nombre Apellido1 Apellido2") tomaría Apellido2; alcanza para el caso de uso."""
+    palabras = re.sub(r"[^\w\s]", "", nombre or "").split()
+    if len(palabras) >= 2:
+        base = palabras[0].capitalize() + palabras[-1].capitalize()
+    elif palabras:
+        base = palabras[0].capitalize()
+    else:
+        base = ""
+    sufijo = "Resume" if lang == "en" else "CV"
+    stem = f"{base}-{sufijo}" if base else sufijo
+    return f"{stem}.pdf"
+
+
 def render_contact(c):
     # Texto plano, sin íconos Unicode: algunos ATS no parsean bien glifos
     # fuera del rango básico (el de link 🔗 en particular) y pueden mezclar
@@ -935,6 +953,13 @@ def _selfcheck():
               "cursos": [{"titulo": "C"}]}
     html = build_html(minimo)
     assert "T" in html and "&#9679;  &nbsp; &#9679;" not in html  # sin meta vacía colgando
+
+    assert export_filename("LUCAS ARIEL BERONNE", "es") == "LucasBeronne-CV.pdf"
+    assert export_filename("LUCAS ARIEL BERONNE", "en") == "LucasBeronne-Resume.pdf"
+    assert export_filename("Lucas Beronne", "es") == "LucasBeronne-CV.pdf"
+    assert export_filename("Lucas", "es") == "Lucas-CV.pdf"
+    assert export_filename("", "es") == "CV.pdf"
+    assert export_filename("", "en") == "Resume.pdf"
 
     print("selfcheck ok")
 
