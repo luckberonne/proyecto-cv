@@ -32,7 +32,8 @@ html,body{margin:0;height:100%;background:var(--bg);font-family:'Segoe UI',syste
 .lang-btn{border:none;background:#fff;color:var(--text-muted);padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;}
 .lang-btn.active{background:var(--accent);color:#fff;}
 .lang-toggle.loading .lang-btn.active{opacity:.55;cursor:wait;}
-.btn{border:none;border-radius:7px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s;}
+.btn{border:none;border-radius:7px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s;display:inline-flex;align-items:center;gap:7px;}
+.btn-ico{width:15px;height:15px;flex-shrink:0;}
 .btn-primary{background:var(--accent);color:#fff;}
 .btn-primary:hover{background:var(--accent-dark);}
 .btn-secondary{background:#fff;color:var(--accent);border:1px solid var(--accent);}
@@ -108,12 +109,42 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
 .foto-thumb{width:56px;height:56px;border-radius:50%;overflow:hidden;background:#eef1f5;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid var(--border);}
 .foto-thumb img{width:100%;height:100%;object-fit:cover;}
 .no-photo{font-size:8.5px;color:var(--text-muted);text-align:center;}
-.foto-actions{display:flex;flex-direction:column;gap:6px;font-size:11px;}
+.foto-actions{display:flex;flex-direction:column;gap:6px;font-size:11px;min-width:0;}
+/* El input de archivo nativo trae un ancho intrínseco grande ("Ningún archivo
+seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. */
+#fotoInput{max-width:100%;font-size:12px;}
 .link-btn{background:none;border:none;color:var(--accent);font-size:11.5px;cursor:pointer;padding:0;text-align:left;font-family:inherit;}
 
-@media (max-width:900px){
-  .workspace{flex-direction:column;}
-  .editor-panel{width:100%;max-height:48vh;border-right:none;border-bottom:1px solid var(--border);}
+/* ---------- Mobile: un panel por vez con toggle Editar/Vista ---------- */
+.mobile-switch{display:none;}
+@media (max-width:768px){
+  .toolbar{flex-wrap:wrap;padding:10px 12px;gap:8px 10px;}
+  .toolbar-sub{display:none;}
+  .toolbar-title{font-size:14px;}
+  .toolbar-actions{gap:6px;flex-wrap:wrap;}
+  /* Botones a solo icono y toggle de idioma a solo "ES/EN" -- ahorra ancho. */
+  .btn-text{display:none;}
+  .btn{padding:9px 12px;gap:0;}
+  .lang-full{display:none;}
+  .lang-btn{padding:8px 12px;}
+  /* La preview se ajusta sola al ancho del teléfono -> el zoom sobra acá. */
+  .zoom-controls{display:none;}
+  /* Tabs en una sola fila con scroll horizontal en vez de envolver (menos alto). */
+  .tab-bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+  .tab-bar::-webkit-scrollbar{display:none;}
+
+  /* Barra segmentada para alternar editor/preview (solo en mobile). */
+  .mobile-switch{display:flex;gap:6px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--border);flex-shrink:0;}
+  .ms-btn{flex:1;border:1px solid var(--border);background:#f2f4f7;color:var(--text-muted);padding:11px;border-radius:8px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;}
+  .ms-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+  .editor-panel{width:100%;border-right:none;overflow-x:hidden;}
+  .editor-content{padding:18px 14px;}
+  .preview-panel{padding:16px 10px;}
+  /* Muestra un solo panel según la clase del body (las reglas viven dentro
+  del media query, así que en desktop no aplican y se ven los dos). */
+  body.view-preview .editor-panel{display:none;}
+  body.view-editor  .preview-panel{display:none;}
 }
 </style>
 </head>
@@ -133,13 +164,22 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
       <span class="page-count" id="pageCount"></span>
       <span class="toast" id="toast"></span>
       <div class="lang-toggle" id="langToggle">
-        <button class="lang-btn active" data-lang="es">Vista ES</button>
-        <button class="lang-btn" data-lang="en">Vista EN</button>
+        <button class="lang-btn active" data-lang="es"><span class="lang-full">Vista </span>ES</button>
+        <button class="lang-btn" data-lang="en"><span class="lang-full">Vista </span>EN</button>
       </div>
-      <button id="saveBtn" class="btn btn-secondary">Guardar</button>
-      <button id="exportBtn" class="btn btn-primary">Exportar PDF</button>
+      <button id="saveBtn" class="btn btn-secondary" title="Guardar">
+        <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span class="btn-text">Guardar</span>
+      </button>
+      <button id="exportBtn" class="btn btn-primary" title="Exportar PDF">
+        <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="btn-text" id="exportBtnText">Exportar PDF (ES)</span>
+      </button>
     </div>
   </header>
+
+  <div class="mobile-switch" id="mobileSwitch">
+    <button type="button" class="ms-btn active" data-view="editor">✏️ Editar</button>
+    <button type="button" class="ms-btn" data-view="preview">👁️ Vista previa</button>
+  </div>
 
   <div class="workspace">
     <aside class="editor-panel" id="editorPanel">
@@ -416,7 +456,7 @@ function updatePreview(immediate){
   previewTimer = setTimeout(doPreviewFetch, previewLang === 'en' ? 900 : 250);
 }
 function updateExportBtnLabel(){
-  document.getElementById('exportBtn').textContent =
+  document.getElementById('exportBtnText').textContent =
     previewLang === 'en' ? 'Exportar PDF (EN)' : 'Exportar PDF (ES)';
 }
 document.getElementById('langToggle').addEventListener('click', function(e){
@@ -677,11 +717,29 @@ document.getElementById('zoomOutBtn').addEventListener('click', () => zoomStep(-
 document.getElementById('zoomInBtn').addEventListener('click', () => zoomStep(1));
 document.getElementById('zoomLevel').addEventListener('click', () => setZoom(1));
 
+/* ---------- Mobile: alternar entre editor y vista previa ---------- */
+function setMobileView(view){
+  document.body.classList.toggle('view-editor', view === 'editor');
+  document.body.classList.toggle('view-preview', view === 'preview');
+  document.querySelectorAll('#mobileSwitch .ms-btn').forEach(
+    b => b.classList.toggle('active', b.dataset.view === view));
+  // Al mostrar el preview hay que re-renderizar: mientras estaba oculto su ancho
+  // era 0, así que la escala/conteo de páginas se calcularon mal (mismo problema
+  // de ancho-cero del iframe oculto). Con el panel ya visible sale bien.
+  if (view === 'preview') updatePreview(true);
+}
+document.getElementById('mobileSwitch').addEventListener('click', e => {
+  const btn = e.target.closest('.ms-btn');
+  if (btn) setMobileView(btn.dataset.view);
+});
+
 function applyScale(){
   const panel = document.querySelector('.preview-panel');
-  // .preview-panel tiene padding:36px 24px -- se resta el padding real (no un buffer aproximado)
-  const availableWidth = panel.clientWidth - 48;
-  const availableHeight = panel.clientHeight - 72;
+  if (!panel.clientWidth) return;  // panel oculto (mobile en modo editor): nada que escalar
+  // Resta el padding REAL del panel (difiere entre desktop y mobile).
+  const cs = getComputedStyle(panel);
+  const availableWidth = panel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const availableHeight = panel.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   const widthScale = availableWidth / PAGE_WIDTH_PX;
 
   if (currentPages <= 1) {
@@ -732,9 +790,11 @@ document.getElementById('saveBtn').addEventListener('click', async function(){
 
 /* ---------- Exportar PDF (ES / EN) ---------- */
 async function exportPdf(lang, btn){
-  const original = btn.textContent;
+  // Cambiar solo el texto (no btn.textContent, que borraría el icono SVG).
+  const label = btn.querySelector('.btn-text') || btn;
+  const original = label.textContent;
   btn.disabled = true;
-  btn.textContent = lang === 'en' ? 'Traduciendo...' : 'Generando...';
+  label.textContent = lang === 'en' ? 'Traduciendo...' : 'Generando...';
   try {
     const res = await fetch('/api/export', {
       method: 'POST',
@@ -746,16 +806,20 @@ async function exportPdf(lang, btn){
       alert(err.error || 'Hubo un error generando el PDF.');
       return;
     }
+    // Usar el nombre que puso el servidor (LucasBeronne-CV.pdf) -- si no, el
+    // a.download local pisaría ese nombre con uno fijo.
+    const dispo = res.headers.get('Content-Disposition') || '';
+    const m = dispo.match(/filename="?([^";]+)"?/i);
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = lang === 'en' ? 'CV-generado-en.pdf' : 'CV-generado.pdf';
+    a.download = m ? m[1].trim() : (lang === 'en' ? 'Resume.pdf' : 'CV.pdf');
     a.click();
     URL.revokeObjectURL(url);
   } finally {
     btn.disabled = false;
-    btn.textContent = original;
+    label.textContent = original;
   }
 }
 document.getElementById('exportBtn').addEventListener('click', function(){ exportPdf(previewLang, this); });
@@ -772,6 +836,7 @@ document.getElementById('tabBar').addEventListener('click', function(e){
 });
 
 /* ---------- Init ---------- */
+document.body.classList.add('view-editor');  // en mobile arranca mostrando el editor
 activateTab('perfil');
 fillStaticFields();
 updateLayoutSidebarState();
