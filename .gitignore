@@ -2,8 +2,7 @@ __pycache__/
 *.pyc
 .claude/
 
-# Datos personales y salidas generadas -- no van al repo (más si es público).
-data.json
+# data.json y la foto SÍ se versionan (los datos reales viven en el repo).
+# El .bak (backup local) y los PDFs generados no.
 data.json.bak
-assets/foto.*
 CV-generado*.pdf

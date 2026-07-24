@@ -1,0 +1,152 @@
+{
+  "color_acento": "",
+  "contacto": {
+    "email": "lucasberonne@gmail.com",
+    "linkedin": "https://www.linkedin.com/in/lucas-beronne",
+    "telefono": "+54 9 11 3333-3435",
+    "ubicacion": "CABA, Argentina",
+    "web": ""
+  },
+  "cursos": [
+    {
+      "institucion": "AACI Asociación de Cultura Inglesa B2",
+      "titulo": "INGLÉS - INTERMEDIATE"
+    },
+    {
+      "institucion": "U.T.N. - Centro e-learning",
+      "titulo": "DevOps, integración y agilidad continua"
+    },
+    {
+      "institucion": "I.T.B.A. - Instituto Tecnológico",
+      "titulo": "Ciberseguridad"
+    }
+  ],
+  "educacion": [
+    {
+      "fecha": "01/2025 - Presente",
+      "institucion": "ORT",
+      "lugar": "CABA, Argentina",
+      "titulo": "Analista de Sistemas"
+    },
+    {
+      "fecha": "01/2018 - 01/2024",
+      "institucion": "UTN - FRBA",
+      "lugar": "CABA, Argentina",
+      "titulo": "Ingeniería de Sistemas"
+    }
+  ],
+  "experiencia": [
+    {
+      "bullets": [
+        "Optimicé los tiempos de respuesta de backend y frontend en aplicaciones de comercio exterior.",
+        "Mejoré la calidad del código y reduje deuda técnica con Kibana y SonarQube.",
+        "Propuse y apliqué mejoras de arquitectura en proyectos backend y frontend.",
+        "Automaticé los despliegues mediante Jenkins.",
+        "Implementé funcionalidades de inteligencia artificial en procesos del banco.",
+        "Desarrollé validaciones de negocio para la operatoria bancaria.",
+        "Diseñé e integré microservicios."
+      ],
+      "empresa": "Banco Galicia",
+      "fecha": "11/2024 - Presente",
+      "lugar": "CABA, Argentina",
+      "titulo": "Desarrollador SR - Comex"
+    },
+    {
+      "bullets": [
+        "Definí la arquitectura y desarrollé APIs REST.",
+        "Elaboré documentación técnica.",
+        "Desarrollé procesos y funcionalidades en .NET y Angular 10+.",
+        "Resolví tickets de soporte a través del CRM.",
+        "Capacité a desarrolladores junior.",
+        "Investigué e implementé nuevas tecnologías."
+      ],
+      "empresa": "Planexware S.A.",
+      "fecha": "06/2022 - 11/2024",
+      "lugar": "CABA, Argentina",
+      "titulo": "Desarrollador SSR - Portal Proveedores"
+    },
+    {
+      "bullets": [
+        "Desarrollé APIs REST y aplicaciones web con Angular.",
+        "Migré soluciones legacy a nuevas plataformas.",
+        "Creé y modifiqué stored procedures en SQL Server.",
+        "Cargué y mantuve datos en tablas de SQL Server.",
+        "Automaticé tareas manuales recurrentes."
+      ],
+      "empresa": "Planexware S.A.",
+      "fecha": "05/2021 - 06/2022",
+      "lugar": "CABA, Argentina",
+      "titulo": "Desarrollador JR - Innovación y tecnología"
+    },
+    {
+      "bullets": [
+        "Diseñé planes de prueba.",
+        "Ejecuté pruebas unitarias, de regresión, estrés e integración.",
+        "Registré y di seguimiento a los resultados en Azure."
+      ],
+      "empresa": "Planexware S.A.",
+      "fecha": "11/2019 - 05/2021",
+      "lugar": "CABA, Argentina",
+      "titulo": "Tester QA (Pasantía) - Running Assurance"
+    }
+  ],
+  "foto": "assets/foto.jpg",
+  "fuente": "",
+  "habilidades": [
+    "Github Actions",
+    "Skills",
+    ".NET Core/Framework",
+    "MCPs",
+    "WPF",
+    "Git",
+    "SQL",
+    "CSS",
+    "Java",
+    "Vite",
+    "Miro",
+    "Html",
+    "Azure",
+    "Agile",
+    "Figma",
+    "MySQL",
+    "SCRUM",
+    "Kafka",
+    "Devops",
+    "Blazor",
+    "Github",
+    "Python",
+    "Kibana",
+    "Angular",
+    "Next js",
+    "Node js",
+    "Jenkins",
+    "Copilot",
+    "Grafana",
+    "Agentes",
+    "Tailwind",
+    "Api Rest",
+    "Typescript",
+    "Javascript",
+    "Sonar Qube",
+    "SQL Server",
+    "PostgreSQL"
+  ],
+  "habilidades_orden": "auto",
+  "layout_columnas": "dos",
+  "layout_sidebar": "derecha",
+  "nombre": "LUCAS ARIEL BERONNE",
+  "plantilla": "clasico",
+  "rol": "Desarrollador SR",
+  "sobre_mi": "Desarrollador fullstack con más de 5 años de experiencia construyendo y optimizando soluciones para banca y entornos B2B. Me especializo en resolver problemas complejos, mejorar el rendimiento de las aplicaciones y escribir código mantenible, incorporando nuevas tecnologías de forma continua.",
+  "tamano_letra": "normal",
+  "webs": [
+    {
+      "label": "Portfolio",
+      "url": "https://www.lucasberonne.com.ar/"
+    },
+    {
+      "label": "GitHub",
+      "url": "https://github.com/luckberonne"
+    }
+  ]
+}
