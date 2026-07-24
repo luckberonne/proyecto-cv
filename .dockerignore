@@ -5,6 +5,7 @@ __pycache__
 *.pyc
 CV-generado*.pdf
 _previewpages_*.pdf
+data.json.bak
 Dockerfile
 docker-compose.yml
 .dockerignore

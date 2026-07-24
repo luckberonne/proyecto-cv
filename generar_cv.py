@@ -475,6 +475,13 @@ def load_data():
 
 
 def save_data(data):
+    # Red de seguridad: antes de pisar data.json, guardar el anterior como .bak.
+    # Si un guardado manda datos incompletos (o un bug), el .bak permite recuperar.
+    if os.path.exists(DATA_FILE):
+        try:
+            shutil.copy2(DATA_FILE, DATA_FILE + ".bak")
+        except OSError:
+            pass  # el backup es best-effort, no debe impedir guardar
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 

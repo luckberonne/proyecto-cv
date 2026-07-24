@@ -67,9 +67,17 @@ Abrí **http://localhost:5000** en tu navegador.
 - **Vista ES / Vista EN** cambia el idioma de la vista previa (con
   `deep-translator`, requiere internet). No traduce nombres propios,
   empresas ni habilidades técnicas.
-- **Guardar** graba tus cambios en `data.json` (no toca `generar_cv.py`).
+- **Guardar** descarga un archivo de configuración (`Nombre-CV-config.json`)
+  con todo tu CV. **No toca el servidor**: `data.json` nunca se pisa. Guardá
+  ese archivo donde quieras (es tu backup) y editá tranquilo.
+- **Importar** vuelve a cargar una configuración `.json` que hayas guardado
+  antes — reemplaza lo que estés editando por lo del archivo.
 - **Exportar PDF** descarga el CV en el idioma que estés viendo (ES o EN,
-  según el toggle de arriba) — un solo botón para los dos.
+  según el toggle de arriba) — un solo botón para los dos. Tampoco toca
+  `data.json`: solo genera el PDF.
+- `data.json` es el estado inicial que carga la web al abrir (tu info de
+  arranque). La app nunca lo sobrescribe; para cambiarlo a mano, editalo vos
+  o importá/guardá vía los archivos de config.
 
 Para exportar necesitás además WeasyPrint **o** tener Chrome/Edge instalado
 (si no hay WeasyPrint, se usa el navegador como motor de PDF automáticamente).

@@ -4,5 +4,6 @@ __pycache__/
 
 # Datos personales y salidas generadas -- no van al repo (más si es público).
 data.json
+data.json.bak
 assets/foto.*
 CV-generado*.pdf

@@ -57,21 +57,6 @@ def _apply_lang(data, lang):
         return None, (jsonify(error=f"No se pudo traducir: {e}"), 502)
 
 
-def _persist_photo(data):
-    """Si 'foto' llegó como data: URL (subida desde el navegador), la baja a
-    assets/foto.<ext> y deja la ruta relativa -- data.json no debe cargar binarios."""
-    foto = data.get("foto") or ""
-    if foto.startswith("data:"):
-        header, b64 = foto.split(",", 1)
-        ext = "png" if "image/png" in header else "jpg"
-        rel_path = f"assets/foto.{ext}"
-        os.makedirs(ASSETS_DIR, exist_ok=True)
-        with open(os.path.join(g.BASE_DIR, rel_path), "wb") as f:
-            f.write(base64.b64decode(b64))
-        data["foto"] = rel_path
-    return data
-
-
 @app.get("/")
 def index():
     templates = [(key, t["label"]) for key, t in g.TEMPLATES.items()]
@@ -127,20 +112,15 @@ def preview_pages():
     return jsonify(pages=pages)
 
 
-@app.post("/api/save")
-def save():
-    data = _persist_photo(request.get_json()["data"])
-    g.save_data(data)
-    return jsonify(ok=True, foto=data.get("foto"))
-
-
 @app.post("/api/export")
 def export():
+    # Exportar NO persiste nada: genera el PDF con los datos que llegan y listo.
+    # Ningún endpoint escribe data.json -- "Guardar" en la web descarga un
+    # archivo de config (del lado del cliente) y "Importar" lo vuelve a cargar,
+    # así el data.json del servidor nunca se pisa.
     payload = request.get_json()
     lang = payload.get("lang", "es")
-    data = _persist_photo(payload["data"])
-    g.save_data(data)
-    data, err = _apply_lang(data, lang)
+    data, err = _apply_lang(payload["data"], lang)
     if err:
         return err
 
@@ -158,4 +138,9 @@ def export():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     debug = os.environ.get("FLASK_DEBUG") == "1"
+    # Con `python app.py` (uso en desarrollo) recargar el template al vuelo aunque
+    # no esté FLASK_DEBUG, así editar editor.html se ve al refrescar sin reiniciar.
+    # En producción corre por gunicorn (importa `app`, no ejecuta este bloque),
+    # donde el template se cachea una vez, que es lo correcto.
+    app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.run(host="0.0.0.0", port=port, debug=debug)

@@ -167,11 +167,15 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
         <button class="lang-btn active" data-lang="es"><span class="lang-full">Vista </span>ES</button>
         <button class="lang-btn" data-lang="en"><span class="lang-full">Vista </span>EN</button>
       </div>
-      <button id="saveBtn" class="btn btn-secondary" title="Guardar">
-        <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span class="btn-text">Guardar</span>
+      <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+      <button id="importBtn" class="btn btn-secondary" title="Importar configuración" aria-label="Importar configuración">
+        <svg class="btn-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span class="btn-text">Importar</span>
       </button>
-      <button id="exportBtn" class="btn btn-primary" title="Exportar PDF">
-        <svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="btn-text" id="exportBtnText">Exportar PDF (ES)</span>
+      <button id="saveBtn" class="btn btn-secondary" title="Guardar configuración (descarga un archivo)" aria-label="Guardar configuración">
+        <svg class="btn-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span class="btn-text">Guardar</span>
+      </button>
+      <button id="exportBtn" class="btn btn-primary" title="Exportar PDF" aria-label="Exportar PDF">
+        <svg class="btn-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="btn-text" id="exportBtnText">Exportar PDF (ES)</span>
       </button>
     </div>
   </header>
@@ -776,16 +780,64 @@ function toast(msg){
   setTimeout(() => el.classList.remove('show'), 2000);
 }
 
-/* ---------- Guardar ---------- */
-document.getElementById('saveBtn').addEventListener('click', async function(){
-  const res = await fetch('/api/save', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({data: cv}),
-  });
-  const json = await res.json();
-  if (json.foto) { cv.foto = json.foto; renderFotoThumb(); }
-  toast('Guardado ✓');
+/* ---------- Re-render completo (init + importar) ---------- */
+function renderEverything(){
+  fillStaticFields();
+  updateLayoutSidebarState();
+  syncColorSwatch();
+  renderHabilidadesForm();
+  renderExperienciaForm();
+  renderEducacionForm();
+  renderCursosForm();
+  renderWebsForm();
+  renderFotoThumb();
+  updateExportBtnLabel();
+  updatePreview(true);
+}
+
+/* ---------- Guardar = descargar configuración (no toca el servidor) ----------
+   El estado del CV se baja como .json; data.json del servidor nunca se pisa.
+   Para volver a un estado guardado, se usa Importar. */
+function configFilename(){
+  const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+  const p = (cv.nombre || '').replace(/[^\w\sÀ-ÿ]/g,'').trim().split(/\s+/).filter(Boolean);
+  const base = p.length >= 2 ? cap(p[0]) + cap(p[p.length-1]) : (cap(p[0]) || 'cv');
+  return base + '-CV-config.json';
+}
+document.getElementById('saveBtn').addEventListener('click', function(){
+  const blob = new Blob([JSON.stringify(cv, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = configFilename();
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Configuración descargada ✓');
+});
+
+/* ---------- Importar configuración ---------- */
+document.getElementById('importBtn').addEventListener('click', function(){
+  document.getElementById('importFile').click();
+});
+document.getElementById('importFile').addEventListener('change', async function(e){
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+      throw new Error('el archivo no es una configuración válida');
+    }
+    // Reemplazar el contenido de cv manteniendo la MISMA referencia (todo el
+    // código usa la variable cv; reasignarla rompería los listeners).
+    Object.keys(cv).forEach(k => delete cv[k]);
+    Object.assign(cv, data);
+    renderEverything();
+    toast('Configuración importada ✓');
+  } catch (err) {
+    alert('No se pudo importar: ' + err.message);
+  } finally {
+    e.target.value = '';  // permite re-importar el mismo archivo
+  }
 });
 
 /* ---------- Exportar PDF (ES / EN) ---------- */
@@ -838,17 +890,7 @@ document.getElementById('tabBar').addEventListener('click', function(e){
 /* ---------- Init ---------- */
 document.body.classList.add('view-editor');  // en mobile arranca mostrando el editor
 activateTab('perfil');
-fillStaticFields();
-updateLayoutSidebarState();
-syncColorSwatch();
-renderHabilidadesForm();
-renderExperienciaForm();
-renderEducacionForm();
-renderCursosForm();
-renderWebsForm();
-renderFotoThumb();
-updatePreview();
-updateExportBtnLabel();
+renderEverything();
 applyScale();
 </script>
 </body>
