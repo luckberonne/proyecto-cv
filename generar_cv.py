@@ -402,9 +402,17 @@ el modificador .side-right para que siempre quede pegado al panel ancho. */
 .section-title {{
     font-size: {8.75*s:.2f}pt;
     margin: 0 0 7px 0;
+    /* Nunca dejar el título de sección solo al pie de una página con su
+    contenido en la siguiente (título huérfano). */
+    page-break-after: avoid;
+    break-after: avoid;
     {title_css}
 }}
-.section {{ margin-bottom: {13*s:.2f}px; }}
+/* Cada sección se mantiene entera en una página: si no entra en lo que queda,
+se mueve completa a la siguiente en vez de partir título/contenido. Una sección
+más alta que una hoja (ej. Experiencia larga) igual parte, pero entre entradas
+-- cada .exp-entry/.edu-entry/.curso-item tiene su propio page-break-inside. */
+.section {{ margin-bottom: {13*s:.2f}px; page-break-inside: avoid; break-inside: avoid; }}
 .sobre-mi {{ font-size: {9.3*s:.2f}pt; color: {text2}; text-align: justify; white-space: pre-line; }}
 .web-entry:not(:last-child) {{ margin-bottom: {8*s:.2f}px; }}
 .web-item {{ display: flex; align-items: center; gap: 6px; font-size: {9*s:.2f}pt; }}
@@ -647,17 +655,25 @@ def render_skills(skills):
     return "\n".join(f'<div class="skill-tag">{escape(s)}</div>' for s in skills)
 
 
+def _meta_line(*fields):
+    """Une fecha/lugar (los que estén presentes) con el bullet ● -- si una entrada
+    de un data.json viejo/editado a mano no trae 'fecha' o 'lugar', no rompe ni
+    deja un "●  ●" colgando; simplemente muestra lo que hay."""
+    parts = [escape(f) for f in fields if (f or "").strip()]
+    return " &nbsp; ".join(f"&#9679; {p}" for p in parts)
+
+
 def render_experiencia(items):
     html = []
     for e in items:
-        bullets = "\n".join(f"<li>{escape(b)}</li>" for b in e["bullets"])
+        bullets = "\n".join(f"<li>{escape(b)}</li>" for b in e.get("bullets", []))
         html.append(f"""
         <div class="exp-entry">
             <div class="exp-head">
-                <div class="exp-title">{escape(e['titulo'])}</div>
-                <div class="exp-meta">&#9679; {escape(e['fecha'])} &nbsp; &#9679; {escape(e['lugar'])}</div>
+                <div class="exp-title">{escape(e.get('titulo', ''))}</div>
+                <div class="exp-meta">{_meta_line(e.get('fecha'), e.get('lugar'))}</div>
             </div>
-            <div class="exp-empresa">{escape(e['empresa'])}</div>
+            <div class="exp-empresa">{escape(e.get('empresa', ''))}</div>
             <ul class="bullets">{bullets}</ul>
         </div>
         """)
@@ -670,10 +686,10 @@ def render_educacion(items):
         html.append(f"""
         <div class="edu-entry">
             <div class="exp-head">
-                <div class="exp-title">{escape(e['titulo'])}</div>
-                <div class="exp-meta">&#9679; {escape(e['fecha'])} &nbsp; &#9679; {escape(e['lugar'])}</div>
+                <div class="exp-title">{escape(e.get('titulo', ''))}</div>
+                <div class="exp-meta">{_meta_line(e.get('fecha'), e.get('lugar'))}</div>
             </div>
-            <div class="exp-empresa">{escape(e['institucion'])}</div>
+            <div class="exp-empresa">{escape(e.get('institucion', ''))}</div>
         </div>
         """)
     return "\n".join(html)
@@ -684,8 +700,8 @@ def render_cursos(items):
     for c in items:
         html.append(f"""
         <div class="curso-item">
-            <div class="curso-titulo">{escape(c['titulo'])}</div>
-            <div class="curso-inst">{escape(c['institucion'])}</div>
+            <div class="curso-titulo">{escape(c.get('titulo', ''))}</div>
+            <div class="curso-inst">{escape(c.get('institucion', ''))}</div>
         </div>
         """)
     return "\n".join(html)
@@ -719,7 +735,7 @@ def build_html(data, labels=None):
     sidebar_pos = data.get("layout_sidebar", "derecha")  # "izquierda" | "derecha"
     skills_row_px = _SKILLS_ROW_WIDTH_WIDE_PX if layout == "una" else _SKILLS_ROW_WIDTH_NARROW_PX
     skills_html = render_skills(order_skills(
-        data["habilidades"], data.get("habilidades_orden", "auto"), skills_row_px))
+        data.get("habilidades") or [], data.get("habilidades_orden", "auto"), skills_row_px))
 
     # Una sección sin contenido no se muestra (ni el título) -- nada de
     # "EXPERIENCIA" o "CURSOS" vacíos colgando sin nada abajo.
@@ -796,9 +812,9 @@ def build_html(data, labels=None):
     <body>
         <div class="header">
             <div class="header-left">
-                <h1>{escape(data['nombre'])}</h1>
-                <div class="rol">{escape(data['rol'])}</div>
-                <div class="contact-row">{render_contact(data['contacto'])}</div>
+                <h1>{escape(data.get('nombre', ''))}</h1>
+                <div class="rol">{escape(data.get('rol', ''))}</div>
+                <div class="contact-row">{render_contact(data.get('contacto') or {})}</div>
             </div>
             {foto_html}
         </div>
@@ -911,6 +927,14 @@ def _selfcheck():
 
     packed_wide = order_skills(skills, "auto", row_width_px=_SKILLS_ROW_WIDTH_WIDE_PX)
     assert sorted(packed_wide) == sorted(skills)
+
+    # build_html no debe romper con un data.json incompleto (editado a mano o de
+    # una versión vieja) al que le falten claves opcionales.
+    minimo = {"experiencia": [{"titulo": "T", "empresa": "E", "bullets": ["b"]}],
+              "educacion": [{"titulo": "T", "institucion": "I"}],
+              "cursos": [{"titulo": "C"}]}
+    html = build_html(minimo)
+    assert "T" in html and "&#9679;  &nbsp; &#9679;" not in html  # sin meta vacía colgando
 
     print("selfcheck ok")
 

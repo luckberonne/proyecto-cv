@@ -345,6 +345,7 @@ function updatePageCountUI(numPages){
     el.textContent = numPages + ' páginas';
     el.classList.add('show');
   } else {
+    el.textContent = '';
     el.classList.remove('show');
   }
 }
@@ -367,6 +368,11 @@ async function doPreviewFetch(){
     }
     const html = await res.text();
     const frame = document.getElementById('cvFrame');
+    // El iframe DEBE estar visible al medir su alto: si venimos de un render
+    // multi-página, pageShell quedó en display:none y un iframe oculto reflowea
+    // a un ancho por defecto (~300px) -> el contenido se mide altísimo y cuenta
+    // páginas de más. Mostrarlo antes de medir da el alto real a ancho A4.
+    showSinglePageMode();
     const loaded = frameLoadPromise(frame);
     frame.srcdoc = html;
     await loaded;
