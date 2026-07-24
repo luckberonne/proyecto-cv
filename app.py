@@ -52,7 +52,10 @@ def _persist_photo(data):
 
 @app.get("/")
 def index():
-    return render_template("editor.html", data=g.load_data())
+    templates = [(key, t["label"]) for key, t in g.TEMPLATES.items()]
+    template_accents = {key: t["accent"] for key, t in g.TEMPLATES.items()}
+    return render_template("editor.html", data=g.load_data(), templates=templates,
+                            template_accents=template_accents)
 
 
 @app.get("/assets/<path:filename>")

@@ -18,9 +18,39 @@ python app.py
 ```
 Abrí **http://localhost:5000** en tu navegador.
 
+- **Teléfono**: queda linkeado a WhatsApp (`wa.me`, sin mensaje predefinido).
+- **LinkedIn y Otros** (encabezado) aceptan una URL pegada tal cual
+  (`https://...`) o un link estilo Markdown `[texto](url)` si querés que se
+  vea un texto distinto a la URL — en los dos casos queda como hipervínculo
+  real y funcional en el PDF.
+- **Sección Web**: es una lista (como Cursos) — agregá, quitá o reordená
+  tantos sitios como quieras (portfolio, GitHub, blog, etc.), cada uno con
+  su etiqueta y URL, con separación visual entre cada uno.
+- **Sobre mí** respeta los saltos de línea/párrafo que escribas.
 - Editá los campos de la izquierda (siempre en español — es la fuente de
   datos) y la vista previa de la derecha (que renderiza `generar_cv.py` en
-  el servidor) se actualiza sola.
+  el servidor) se actualiza sola. El panel de edición está organizado en
+  pestañas — **Perfil, Habilidades, Experiencia, Educación, Cursos, Diseño**
+  — para no tener que scrollear por todo el formulario.
+- Una sección sin contenido (Web, Sobre mí, Habilidades, Experiencia,
+  Educación o Cursos) no se muestra en el CV — ni el título ni el hueco
+  vacío. Para que desaparezca del todo alcanza con dejarla vacía (por
+  ejemplo, borrar todas las habilidades, o la URL y la etiqueta de Web).
+- **Plantilla**: 5 diseños para elegir (mismo contenido y estructura, cambia
+  color/fuente/estilo) — **Clásico** es el principal/default, y además
+  **Moderno** (sidebar con panel de color), **Minimalista** (sin cajas, todo
+  en texto plano), **Compacto** (más denso, para entrar en menos hojas) y
+  **Elegante** (tipografía serif).
+- **Columnas**: *Dos columnas* (default) o *Una columna* (todo apilado a todo
+  el ancho — ojo, suele ocupar más de 1 hoja porque el contenido ya no corre
+  en paralelo). Con dos columnas, **Panel angosto** elige si el panel de
+  Web/Habilidades/Educación/Cursos va a la izquierda (default) o a la derecha.
+- **Colores y tipografía** (independiente de la plantilla elegida): **Color de
+  acento** con selector de color (si no elegís nada, usa el de la plantilla —
+  "Restablecer" vuelve a eso; en Moderno, el panel de sidebar se retinta
+  automáticamente para hacer juego con el color elegido), **Fuente** (la de
+  la plantilla, o Arial/Verdana/Georgia/Courier New) y **Tamaño de letra**
+  (Pequeño/Normal/Grande).
 - Si el contenido no entra en una hoja A4, la vista previa muestra tantas
   hojas como haga falta, cada una con su margen real (arriba/abajo), en vez
   de recortar con scroll. Para eso genera el PDF real de fondo y te manda esa
@@ -32,7 +62,8 @@ Abrí **http://localhost:5000** en tu navegador.
   fila lo más posible (mide el ancho real de cada texto, no es un simple
   orden alfabético/por longitud); *Manual* respeta el orden en que los
   dejaste con ↑ ↓.
-- Subí o quitá tu foto con los botones junto a la miniatura.
+- Subí o quitá tu foto con los botones junto a la miniatura, y elegí su
+  **tamaño** (Pequeña/Normal/Grande).
 - **Vista ES / Vista EN** cambia el idioma de la vista previa (con
   `deep-translator`, requiere internet). No traduce nombres propios,
   empresas ni habilidades técnicas.
@@ -57,6 +88,8 @@ python generar_cv.py --selfcheck # corre el chequeo interno de orden de skills
 Si existe `data.json` (creado por la interfaz web), el script lo usa. Si no,
 edita el diccionario `DATA` al principio de `generar_cv.py` con tu información.
 La foto sale de `assets/foto.jpg` (o del path que pongas en `DATA["foto"]`).
+La plantilla es `DATA["plantilla"]` (`clasico` por default; opciones en
+`generar_cv.TEMPLATES`).
 
 **Requisitos opcionales:**
 ```bash

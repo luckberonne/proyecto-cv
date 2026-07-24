@@ -36,7 +36,17 @@ html,body{margin:0;height:100%;background:var(--bg);font-family:'Segoe UI',syste
 .btn-secondary:hover{background:#eef3ff;}
 .btn:disabled{opacity:.6;cursor:default;}
 .workspace{flex:1;display:flex;overflow:hidden;}
-.editor-panel{width:420px;flex-shrink:0;background:var(--panel-bg);border-right:1px solid var(--border);overflow-y:auto;padding:22px;}
+.editor-panel{width:420px;flex-shrink:0;background:var(--panel-bg);border-right:1px solid var(--border);overflow-y:auto;padding:0;}
+.editor-content{padding:22px;}
+/* Sin padding en .editor-panel (y sin margen negativo acá) para que
+position:sticky calcule bien el punto de "pegado" -- con margen negativo
+en el elemento sticky se ve un resto del contenido de atrás al scrollear. */
+.tab-bar{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:0;background:#fff;padding:14px 22px 10px;border-bottom:1px solid var(--border);z-index:2;}
+.tab-btn{border:none;background:#f2f4f7;color:var(--text-muted);padding:7px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.tab-btn:hover{background:#e7eaf0;}
+.tab-btn.active{background:var(--accent);color:#fff;}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;}
 .preview-panel{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:36px 24px;}
 /* .page-shell reserva el espacio YA escalado (lo pone JS) y recorta cualquier
 resto de redondeo; .page-viewport siempre queda a tamaño NATURAL (210mm) y
@@ -64,6 +74,9 @@ simular bien con un solo iframe HTML continuo), una imagen por hoja. */
 label{display:block;font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:12px;}
 label span{display:block;margin-bottom:4px;}
 label input, label textarea, label select{display:block;width:100%;padding:8px 10px;font-size:13px;font-family:inherit;color:var(--text);border:1px solid var(--border);border-radius:6px;box-sizing:border-box;background:#fff;}
+/* input[type=color] no es un campo de texto -- el padding genérico lo aplasta
+a una tira fina. Le damos su propio tamaño de "swatch" cuadrado. */
+label input[type="color"]{width:56px;height:38px;padding:3px;cursor:pointer;}
 label textarea{resize:vertical;min-height:70px;}
 input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,237,.12);}
 .field-row{display:flex;gap:10px;}
@@ -118,58 +131,143 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
   <div class="workspace">
     <aside class="editor-panel" id="editorPanel">
 
-      <div class="editor-section">
-        <h2>Datos personales</h2>
-        <div class="foto-row">
-          <div class="foto-thumb" id="fotoThumb"></div>
-          <div class="foto-actions">
-            <input type="file" id="fotoInput" accept="image/*">
-            <button class="link-btn" id="fotoRemoveBtn">Quitar foto</button>
+      <div class="tab-bar" id="tabBar">
+        <button class="tab-btn" data-tab="perfil">Perfil</button>
+        <button class="tab-btn" data-tab="habilidades">Habilidades</button>
+        <button class="tab-btn" data-tab="experiencia">Experiencia</button>
+        <button class="tab-btn" data-tab="educacion">Educación</button>
+        <button class="tab-btn" data-tab="cursos">Cursos</button>
+        <button class="tab-btn" data-tab="diseno">Diseño</button>
+      </div>
+
+      <div class="editor-content">
+
+      <div class="tab-panel" data-tab="perfil">
+        <div class="editor-section">
+          <h2>Datos personales</h2>
+          <div class="foto-row">
+            <div class="foto-thumb" id="fotoThumb"></div>
+            <div class="foto-actions">
+              <input type="file" id="fotoInput" accept="image/*">
+              <button class="link-btn" id="fotoRemoveBtn">Quitar foto</button>
+            </div>
+          </div>
+          <label><span>Tamaño de la foto</span>
+            <select data-path="foto_tamano">
+              <option value="normal">Normal</option>
+              <option value="pequena">Pequeña</option>
+              <option value="grande">Grande</option>
+            </select>
+          </label>
+          <label><span>Nombre</span><input type="text" data-path="nombre"></label>
+          <label><span>Rol / título</span><input type="text" data-path="rol"></label>
+        </div>
+
+        <div class="editor-section">
+          <h2>Contacto</h2>
+          <label><span>Teléfono</span><input type="text" data-path="contacto.telefono"></label>
+          <label><span>Email</span><input type="text" data-path="contacto.email"></label>
+          <label><span>LinkedIn (URL, o "[texto](url)" para un link con otro texto)</span><input type="text" data-path="contacto.linkedin"></label>
+          <label><span>Otros (encabezado -- mismo formato que LinkedIn)</span><input type="text" data-path="contacto.web"></label>
+          <label><span>Ubicación</span><input type="text" data-path="contacto.ubicacion"></label>
+        </div>
+
+        <div class="editor-section">
+          <h2>Sección Web</h2>
+          <div id="websForm"></div>
+        </div>
+
+        <div class="editor-section">
+          <h2>Sobre mí</h2>
+          <label><textarea data-path="sobre_mi" rows="5"></textarea></label>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-tab="habilidades">
+        <div class="editor-section">
+          <h2>Habilidades</h2>
+          <label><span>Orden</span>
+            <select data-path="habilidades_orden">
+              <option value="auto">Automático (maximiza el espacio por fila)</option>
+              <option value="manual">Manual (el orden de la lista de abajo)</option>
+            </select>
+          </label>
+          <div id="habilidadesForm"></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-tab="experiencia">
+        <div class="editor-section">
+          <h2>Experiencia</h2>
+          <div id="experienciaForm"></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-tab="educacion">
+        <div class="editor-section">
+          <h2>Educación</h2>
+          <div id="educacionForm"></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-tab="cursos">
+        <div class="editor-section">
+          <h2>Cursos</h2>
+          <div id="cursosForm"></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-tab="diseno">
+        <div class="editor-section">
+          <h2>Plantilla</h2>
+          <label><span>Diseño</span>
+            <select data-path="plantilla">
+              {% for key, label in templates %}
+              <option value="{{ key }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="field-row">
+            <label><span>Columnas</span>
+              <select data-path="layout_columnas" id="layoutColumnasSelect">
+                <option value="dos">Dos columnas</option>
+                <option value="una">Una columna</option>
+              </select>
+            </label>
+            <label><span>Panel angosto</span>
+              <select data-path="layout_sidebar" id="layoutSidebarSelect">
+                <option value="derecha">A la derecha</option>
+                <option value="izquierda">A la izquierda</option>
+              </select>
+            </label>
           </div>
         </div>
-        <label><span>Nombre</span><input type="text" data-path="nombre"></label>
-        <label><span>Rol / título</span><input type="text" data-path="rol"></label>
+
+        <div class="editor-section">
+          <h2>Colores y tipografía</h2>
+          <label><span>Color de acento</span>
+            <input type="color" data-path="color_acento" id="colorAcentoInput">
+          </label>
+          <button class="link-btn" id="colorAcentoReset">Restablecer al color de la plantilla</button>
+          <label><span>Fuente</span>
+            <select data-path="fuente">
+              <option value="">La de la plantilla</option>
+              <option value="arial">Arial (sans-serif clásica)</option>
+              <option value="verdana">Verdana (sans-serif ancha)</option>
+              <option value="georgia">Georgia (serif)</option>
+              <option value="courier">Courier New (monoespaciada)</option>
+            </select>
+          </label>
+          <label><span>Tamaño de letra</span>
+            <select data-path="tamano_letra">
+              <option value="normal">Normal</option>
+              <option value="pequeno">Pequeño</option>
+              <option value="grande">Grande</option>
+            </select>
+          </label>
+        </div>
       </div>
 
-      <div class="editor-section">
-        <h2>Contacto</h2>
-        <label><span>Teléfono</span><input type="text" data-path="contacto.telefono"></label>
-        <label><span>Email</span><input type="text" data-path="contacto.email"></label>
-        <label><span>LinkedIn</span><input type="text" data-path="contacto.linkedin"></label>
-        <label><span>Sitio web / portfolio</span><input type="text" data-path="contacto.web"></label>
-        <label><span>Ubicación</span><input type="text" data-path="contacto.ubicacion"></label>
-        <label><span>Etiqueta del link (sección Web)</span><input type="text" data-path="portfolio_label"></label>
-      </div>
-
-      <div class="editor-section">
-        <h2>Sobre mí</h2>
-        <label><textarea data-path="sobre_mi" rows="5"></textarea></label>
-      </div>
-
-      <div class="editor-section">
-        <h2>Habilidades</h2>
-        <label><span>Orden</span>
-          <select data-path="habilidades_orden">
-            <option value="auto">Automático (maximiza el espacio por fila)</option>
-            <option value="manual">Manual (el orden de la lista de abajo)</option>
-          </select>
-        </label>
-        <div id="habilidadesForm"></div>
-      </div>
-
-      <div class="editor-section">
-        <h2>Experiencia</h2>
-        <div id="experienciaForm"></div>
-      </div>
-
-      <div class="editor-section">
-        <h2>Educación</h2>
-        <div id="educacionForm"></div>
-      </div>
-
-      <div class="editor-section">
-        <h2>Cursos</h2>
-        <div id="cursosForm"></div>
       </div>
 
     </aside>
@@ -187,6 +285,7 @@ input:focus, textarea:focus{outline:none;border-color:var(--accent);box-shadow:0
 
 <script>
 const cv = {{ data | tojson }};
+const TEMPLATE_ACCENTS = {{ template_accents | tojson }};
 
 function escAttr(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
 function getPath(obj, path){ return path.split('.').reduce((cur,p)=>cur==null?cur:cur[p], obj); }
@@ -314,7 +413,7 @@ document.getElementById('langToggle').addEventListener('click', function(e){
 function fillStaticFields(){
   document.querySelectorAll('[data-path]').forEach(el => {
     const path = el.dataset.path;
-    if (path.startsWith('habilidades.') || path.startsWith('experiencia.') || path.startsWith('educacion.') || path.startsWith('cursos.')) return;
+    if (path.startsWith('habilidades.') || path.startsWith('experiencia.') || path.startsWith('educacion.') || path.startsWith('cursos.') || path.startsWith('webs.')) return;
     const val = getPath(cv, path);
     if (val != null) el.value = val;
   });
@@ -337,18 +436,24 @@ function rerenderSection(section){
     habilidades: renderHabilidadesForm,
     experiencia: renderExperienciaForm,
     educacion: renderEducacionForm,
-    cursos: renderCursosForm
+    cursos: renderCursosForm,
+    webs: renderWebsForm
   })[section]();
   updatePreview();
 }
 
 function renderHabilidadesForm(){
   const el = document.getElementById('habilidadesForm');
+  // Con orden automático, reordenar a mano no cambia nada (el packing lo
+  // recalcula solo) -- las flechas ↑↓ solo tienen sentido en modo manual.
+  const manual = cv.habilidades_orden === 'manual';
   el.innerHTML = cv.habilidades.map((s,i) => `
     <div class="chip-row">
       <input type="text" data-path="habilidades.${i}" value="${escAttr(s)}">
+      ${manual ? `
       <button class="icon-btn" onclick="moveItem('habilidades',${i},-1)" title="Subir">&uarr;</button>
       <button class="icon-btn" onclick="moveItem('habilidades',${i},1)" title="Bajar">&darr;</button>
+      ` : ''}
       <button class="icon-btn danger" onclick="removeItem('habilidades',${i})" title="Eliminar">&times;</button>
     </div>
   `).join('') + `<button class="btn-add" onclick="addHabilidad()">+ Agregar habilidad</button>`;
@@ -450,6 +555,28 @@ function addCurso(){
   rerenderSection('cursos');
 }
 
+function renderWebsForm(){
+  const el = document.getElementById('websForm');
+  el.innerHTML = cv.webs.map((w,i) => `
+    <div class="card">
+      <div class="card-head">
+        <span class="card-index">Sitio ${i+1}</span>
+        <div class="card-actions">
+          <button class="icon-btn" onclick="moveItem('webs',${i},-1)" title="Subir">&uarr;</button>
+          <button class="icon-btn" onclick="moveItem('webs',${i},1)" title="Bajar">&darr;</button>
+          <button class="icon-btn danger" onclick="removeItem('webs',${i})" title="Eliminar">&times;</button>
+        </div>
+      </div>
+      <label><span>Etiqueta</span><input type="text" data-path="webs.${i}.label" value="${escAttr(w.label)}"></label>
+      <label><span>URL</span><input type="text" data-path="webs.${i}.url" value="${escAttr(w.url)}"></label>
+    </div>
+  `).join('') + `<button class="btn-add" onclick="addWeb()">+ Agregar sitio</button>`;
+}
+function addWeb(){
+  cv.webs.push({label:'Etiqueta', url:'https://'});
+  rerenderSection('webs');
+}
+
 /* ---------- Foto ---------- */
 function fotoSrc(foto){
   if (!foto) return '';
@@ -474,10 +601,27 @@ document.getElementById('fotoRemoveBtn').addEventListener('click', function(){
 });
 
 /* ---------- Edición de campos vía delegación ---------- */
+function updateLayoutSidebarState(){
+  document.getElementById('layoutSidebarSelect').disabled = cv.layout_columnas === 'una';
+}
+// El swatch de color muestra el acento personalizado si hay uno, si no el de
+// la plantilla activa -- así arranca mostrando el color real en vez de negro.
+function syncColorSwatch(){
+  document.getElementById('colorAcentoInput').value =
+    cv.color_acento || TEMPLATE_ACCENTS[cv.plantilla] || '#2f6fed';
+}
+document.getElementById('colorAcentoReset').addEventListener('click', function(){
+  cv.color_acento = '';
+  syncColorSwatch();
+  updatePreview();
+});
 document.getElementById('editorPanel').addEventListener('input', function(e){
   const path = e.target.dataset.path;
   if (!path) return;
   setPath(cv, path, e.target.value);
+  if (path === 'layout_columnas') updateLayoutSidebarState();
+  if (path === 'plantilla' && !cv.color_acento) syncColorSwatch();
+  if (path === 'habilidades_orden') renderHabilidadesForm();
   updatePreview();
 });
 
@@ -567,12 +711,27 @@ async function exportPdf(lang, btn){
 }
 document.getElementById('exportBtn').addEventListener('click', function(){ exportPdf(previewLang, this); });
 
+/* ---------- Pestañas del panel de edición ---------- */
+function activateTab(name){
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.tab === name));
+  document.getElementById('editorPanel').scrollTop = 0;
+}
+document.getElementById('tabBar').addEventListener('click', function(e){
+  const btn = e.target.closest('.tab-btn');
+  if (btn) activateTab(btn.dataset.tab);
+});
+
 /* ---------- Init ---------- */
+activateTab('perfil');
 fillStaticFields();
+updateLayoutSidebarState();
+syncColorSwatch();
 renderHabilidadesForm();
 renderExperienciaForm();
 renderEducacionForm();
 renderCursosForm();
+renderWebsForm();
 renderFotoThumb();
 updatePreview();
 updateExportBtnLabel();

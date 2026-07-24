@@ -14,6 +14,7 @@ Requisitos: pip install weasyprint --break-system-packages
 from html import escape
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,13 @@ DATA_FILE = os.path.join(BASE_DIR, "data.json")
 DATA = {
     "nombre": "LUCAS ARIEL BERONNE",
     "rol": "Desarrollador SR",
+    "plantilla": "clasico",  # clasico (default) | moderno | minimalista | compacto | elegante
+    "layout_columnas": "dos",  # "dos" (default) | "una"
+    "layout_sidebar": "derecha",  # "izquierda" | "derecha" (default) -- solo aplica si layout_columnas="dos"
+    "color_acento": "",  # hex (ej "#2f6fed") o "" = el color de la plantilla
+    "fuente": "",  # clave de _FUENTES o "" = la fuente de la plantilla
+    "tamano_letra": "normal",  # "pequeno" | "normal" (default) | "grande"
+    "foto_tamano": "normal",  # "pequena" (48px) | "normal" (64px, default) | "grande" (88px)
     "foto": "assets/foto.jpg",  # ruta a tu foto (dejar "" para no mostrar foto)
     "contacto": {
         "telefono": "+54 9 11 3333-3435",
@@ -45,8 +53,9 @@ DATA = {
         "y escribir código mantenible, incorporando nuevas tecnologías de forma "
         "continua."
     ),
-    "portfolio_label": "Portfolio",
-    "portfolio_url": "https://www.lucasberonne.com.ar/",
+    "webs": [
+        {"label": "Portfolio", "url": "https://www.lucasberonne.com.ar/"},
+    ],
 
     "habilidades_orden": "auto",  # "auto" (empaqueta para llenar filas) o "manual" (respeta el orden de la lista)
     "habilidades": [
@@ -147,125 +156,293 @@ DATA = {
 # PLANTILLA / DISEÑO — no hace falta tocar esto para actualizar contenido
 # ============================================================
 
-CSS = """
-@page {
-    size: A4;
-    margin: 18mm 15mm;
+# ============================================================
+# PLANTILLAS -- misma estructura HTML para las 5 (así el ATS-safety y el
+# empaquetado de habilidades no hay que rehacerlos por plantilla); lo que
+# cambia es color, fuente, y el estilo de tags/títulos de sección.
+# "clasico" es la default/principal -- reproduce el diseño original exacto.
+# ============================================================
+
+TEMPLATES = {
+    "clasico": {
+        "label": "Clásico",
+        "font": "'Liberation Sans', Arial, sans-serif",
+        "accent": "#2f6fed",
+        "text_dark": "#16181d",
+        "text_body": "#1f2328",
+        "text2": "#33373d",
+        "muted": "#6b7076",
+        "title_muted": "#8a8f98",
+        "divider": "#d9dce1",
+        "radius": "5px",
+        "tag_style": "outline",
+        "title_style": "caps_bar",
+        "scale": 1.0,
+    },
+    "moderno": {
+        "label": "Moderno",
+        "font": "'Liberation Sans', Arial, sans-serif",
+        "accent": "#4f46e5",
+        "text_dark": "#16181d",
+        "text_body": "#1f2328",
+        "text2": "#33373d",
+        "muted": "#6b7076",
+        "title_muted": "#4f46e5",
+        "divider": "#dfe1f5",
+        "radius": "20px",
+        "tag_style": "solid",
+        "title_style": "color_bar",
+        "sidebar_bg": "#f4f5ff",
+        "scale": 1.0,
+    },
+    "minimalista": {
+        "label": "Minimalista",
+        "font": "'Liberation Sans', Arial, sans-serif",
+        "accent": "#334155",
+        "text_dark": "#0f172a",
+        "text_body": "#1f2937",
+        "text2": "#334155",
+        "muted": "#64748b",
+        "title_muted": "#475569",
+        "divider": "#e2e8f0",
+        "radius": "0px",
+        "tag_style": "plain",
+        "title_style": "plain_bar",
+        "scale": 1.0,
+    },
+    "compacto": {
+        "label": "Compacto",
+        "font": "'Liberation Sans', Arial, sans-serif",
+        "accent": "#0f766e",
+        "text_dark": "#16181d",
+        "text_body": "#1f2328",
+        "text2": "#33373d",
+        "muted": "#6b7076",
+        "title_muted": "#8a8f98",
+        "divider": "#d9dce1",
+        "radius": "4px",
+        "tag_style": "outline",
+        "title_style": "caps_bar",
+        "scale": 0.88,
+    },
+    "elegante": {
+        "label": "Elegante",
+        "font": "Georgia, 'Times New Roman', serif",
+        "accent": "#7c2d3a",
+        "text_dark": "#241f1a",
+        "text_body": "#2a2420",
+        "text2": "#3a332c",
+        "muted": "#7a6f65",
+        "title_muted": "#7c2d3a",
+        "divider": "#e6ddd3",
+        "radius": "0px",
+        "tag_style": "plain",
+        "title_style": "serif_caps",
+        "scale": 1.0,
+    },
 }
-* { box-sizing: border-box; }
-body {
-    font-family: 'Liberation Sans', Arial, sans-serif;
-    color: #1f2328;
-    font-size: 9.6pt;
+
+
+# Overrides opcionales sobre la plantilla elegida (independientes de cuál sea):
+# color de acento, fuente y tamaño de letra. Viven en DATA como
+# "color_acento" (hex o "" = el de la plantilla), "fuente" (clave de
+# _FUENTES o "" = el de la plantilla) y "tamano_letra".
+_FUENTES = {
+    "arial": "Arial, 'Liberation Sans', sans-serif",
+    "verdana": "Verdana, Geneva, sans-serif",
+    "georgia": "Georgia, 'Times New Roman', serif",
+    "courier": "'Courier New', Courier, monospace",
+}
+_TAMANO_SCALE = {"pequeno": 0.9, "normal": 1.0, "grande": 1.1}
+_FOTO_PX = {"pequena": 48, "normal": 64, "grande": 88}
+
+
+def _tint(hex_color, white_ratio=0.88):
+    """Mezcla un color con blanco (para el panel de sidebar de "moderno" cuando
+    se personaliza el acento -- si no, el panel quedaría con el tinte índigo
+    original sin importar qué color elija el usuario)."""
+    hex_color = hex_color.lstrip("#")
+    r, g, b = int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
+    mix = lambda c: round(c * (1 - white_ratio) + 255 * white_ratio)
+    return f"#{mix(r):02x}{mix(g):02x}{mix(b):02x}"
+
+
+def _effective_template(data, base):
+    t = dict(base)
+
+    accent = data.get("color_acento") or ""
+    if accent:
+        if t.get("title_muted") == t["accent"]:  # plantillas donde el título usa el acento (moderno, elegante)
+            t["title_muted"] = accent
+        if t.get("sidebar_bg"):
+            t["sidebar_bg"] = _tint(accent)
+        t["accent"] = accent
+
+    fuente = data.get("fuente") or ""
+    if fuente in _FUENTES:
+        t["font"] = _FUENTES[fuente]
+
+    tamano = data.get("tamano_letra", "normal")
+    t["scale"] = t.get("scale", 1.0) * _TAMANO_SCALE.get(tamano, 1.0)
+
+    t["foto_px"] = _FOTO_PX.get(data.get("foto_tamano", "normal"), 64)
+
+    return t
+
+
+def _template_css(t):
+    s = t.get("scale", 1.0)
+    accent, font = t["accent"], t["font"]
+    text_dark, text_body, text2 = t["text_dark"], t["text_body"], t["text2"]
+    muted, title_muted, divider, radius = t["muted"], t["title_muted"], t["divider"], t["radius"]
+    foto_px = t.get("foto_px", 64)
+
+    sidebar_bg = t.get("sidebar_bg")
+    sidebar_css = f"background:{sidebar_bg};border-radius:10px;padding:12px;margin-top:-4px;" if sidebar_bg else ""
+    sidebar_border = "none" if sidebar_bg else f"1px solid {divider}"
+
+    tag_style = t.get("tag_style", "outline")
+    if tag_style == "solid":
+        tag_css = f"border:none;border-radius:{radius};padding:{3*s:.2f}px {10*s:.2f}px;background:{accent}22;color:{accent};font-weight:600;"
+    elif tag_style == "plain":
+        tag_css = "border:none;padding:0;background:transparent;"
+    else:  # "outline"
+        tag_css = f"border:1px solid {divider};border-radius:{radius};padding:{3*s:.2f}px {7*s:.2f}px;background:transparent;"
+
+    title_style = t.get("title_style", "caps_bar")
+    if title_style == "color_bar":
+        title_css = f"text-transform:uppercase;letter-spacing:0.5px;border-left:3px solid {accent};border-bottom:none;padding:1px 0 1px {8*s:.2f}px;color:{title_muted};font-weight:700;"
+    elif title_style == "plain_bar":
+        title_css = f"text-transform:none;letter-spacing:0;border-bottom:1px solid {divider};padding-bottom:{4*s:.2f}px;color:{title_muted};font-weight:600;"
+    elif title_style == "serif_caps":
+        title_css = f"text-transform:uppercase;letter-spacing:1.6px;border-bottom:1px solid {accent};padding-bottom:{4*s:.2f}px;color:{accent};font-weight:600;font-variant:small-caps;"
+    else:  # "caps_bar"
+        title_css = f"text-transform:uppercase;letter-spacing:0.7px;border-bottom:1px solid {divider};padding-bottom:{4*s:.2f}px;color:{title_muted};font-weight:700;"
+
+    return f"""
+@page {{ size: A4; margin: 18mm 15mm; }}
+* {{ box-sizing: border-box; }}
+body {{
+    font-family: {font};
+    color: {text_body};
+    font-size: {9.6*s:.2f}pt;
     line-height: 1.31;
-}
+}}
 /* @page margin (arriba) solo lo respetan los motores de impresión/PDF -- un
 navegador normal la ignora en pantalla. Este padding replica ese margen SOLO
 para la vista previa en pantalla (editor web); al exportar corre bajo media
 print/PDF, donde este bloque no aplica y @page sigue siendo la única fuente
 de margen (evita duplicarlo página tras página en un CV de 2+ hojas). */
-@media screen {
-    body { padding: 18mm 15mm; box-sizing: border-box; }
-}
-.header {
+@media screen {{
+    body {{ padding: 18mm 15mm; box-sizing: border-box; }}
+}}
+.header {{
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    border-bottom: 1px solid #d9dce1;
-    padding-bottom: 7px;
-    margin-bottom: 9px;
-}
-.header-left h1 {
-    font-size: 21.8pt;
+    border-bottom: 1px solid {divider};
+    padding-bottom: {7*s:.2f}px;
+    margin-bottom: {9*s:.2f}px;
+}}
+.header-left h1 {{
+    font-size: {21.8*s:.2f}pt;
     font-weight: 800;
     letter-spacing: 0.3px;
     margin: 0 0 2px 0;
-    color: #16181d;
-}
-.header-left .rol {
-    color: #2f6fed;
-    font-size: 11.5pt;
+    color: {text_dark};
+}}
+.header-left .rol {{
+    color: {accent};
+    font-size: {11.5*s:.2f}pt;
     font-weight: 600;
     margin: 0 0 7px 0;
-}
-.contact-row {
-    font-size: 8.75pt;
-    color: #45494f;
+}}
+.contact-row {{
+    font-size: {8.75*s:.2f}pt;
+    color: {muted};
     line-height: 1.6;
-}
-.contact-row span { white-space: nowrap; }
-.contact-row .sep { color: #c7cbd1; white-space: normal; }
-.photo {
-    width: 64px;
-    height: 64px;
+}}
+.contact-row span {{ white-space: nowrap; }}
+.contact-row .sep {{ color: {divider}; white-space: normal; }}
+.contact-row a {{ color: inherit; text-decoration: none; }}
+.photo {{
+    width: {foto_px}px;
+    height: {foto_px}px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
     margin-left: 16px;
-}
-.columns {
+}}
+.columns {{
     display: flex;
     gap: 20px;
-}
-.col-left {
+}}
+/* .col-side es el panel angosto (35%) -- puede ir a la izquierda o a la
+derecha según layout_sidebar; el borde/padding divisorio se invierte con
+el modificador .side-right para que siempre quede pegado al panel ancho. */
+.col-side {{
     width: 35%;
-    border-right: 1px solid #e3e5e9;
+    border-right: {sidebar_border};
     padding-right: 14px;
-}
-.col-right {
+    {sidebar_css}
+}}
+.col-side.side-right {{
+    border-right: none;
+    border-left: {sidebar_border};
+    padding-right: 0;
+    padding-left: 14px;
+}}
+.col-main {{
     width: 65%;
-}
-.section-title {
-    font-size: 8.75pt;
-    font-weight: 700;
-    letter-spacing: 0.7px;
-    color: #8a8f98;
-    text-transform: uppercase;
-    border-bottom: 1px solid #d9dce1;
-    padding-bottom: 4px;
+}}
+.section-title {{
+    font-size: {8.75*s:.2f}pt;
     margin: 0 0 7px 0;
-}
-.section { margin-bottom: 13px; }
-.sobre-mi { font-size: 9.3pt; color: #33373d; text-align: justify; }
-.web-item { display: flex; align-items: center; gap: 6px; font-size: 9pt; }
-.web-item .label { font-weight: 600; }
-.web-item a { color: #2f6fed; text-decoration: none; word-break: break-all; }
-.skills { display: flex; flex-wrap: wrap; gap: 5px; }
-.skill-tag {
-    border: 1px solid #d9dce1;
-    border-radius: 5px;
-    padding: 3px 7px;
-    font-size: 8.35pt;
-    color: #33373d;
+    {title_css}
+}}
+.section {{ margin-bottom: {13*s:.2f}px; }}
+.sobre-mi {{ font-size: {9.3*s:.2f}pt; color: {text2}; text-align: justify; white-space: pre-line; }}
+.web-entry:not(:last-child) {{ margin-bottom: {8*s:.2f}px; }}
+.web-item {{ display: flex; align-items: center; gap: 6px; font-size: {9*s:.2f}pt; }}
+.web-item .label {{ font-weight: 600; }}
+.web-item a {{ color: {accent}; text-decoration: none; word-break: break-all; }}
+.skills {{ display: flex; flex-wrap: wrap; gap: 5px; }}
+.skill-tag {{
+    font-size: {8.35*s:.2f}pt;
+    color: {text2};
     white-space: nowrap;
-}
-.exp-entry, .edu-entry { margin-bottom: 10px; page-break-inside: avoid; }
-.exp-head {
+    {tag_css}
+}}
+.skill-tag:not(:last-child)::after {{ content: "{',' if tag_style == 'plain' else ''}"; }}
+.exp-entry, .edu-entry {{ margin-bottom: {10*s:.2f}px; page-break-inside: avoid; }}
+.exp-head {{
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     flex-wrap: nowrap;
     gap: 8px;
-}
-.exp-title { font-weight: 700; font-size: 10pt; color: #16181d; flex: 1 1 auto; min-width: 0; }
-.exp-meta { font-size: 8.2pt; color: #6b7076; white-space: nowrap; flex: 0 0 auto; }
-.exp-empresa { color: #2f6fed; font-weight: 600; font-size: 9.35pt; margin: 1px 0 4px 0; }
-ul.bullets { margin: 4px 0 0 0; padding-left: 14px; }
-ul.bullets li { margin-bottom: 2px; font-size: 9pt; color: #33373d; }
-.cursos-grid {
+}}
+.exp-title {{ font-weight: 700; font-size: {10*s:.2f}pt; color: {text_dark}; flex: 1 1 auto; min-width: 0; }}
+.exp-meta {{ font-size: {8.2*s:.2f}pt; color: {muted}; white-space: nowrap; flex: 0 0 auto; }}
+.exp-empresa {{ color: {accent}; font-weight: 600; font-size: {9.35*s:.2f}pt; margin: 1px 0 4px 0; }}
+ul.bullets {{ margin: 4px 0 0 0; padding-left: 14px; }}
+ul.bullets li {{ margin-bottom: 2px; font-size: {9*s:.2f}pt; color: {text2}; }}
+.cursos-grid {{
     display: flex;
     flex-wrap: wrap;
     gap: 7px 16px;
-}
-.curso-item { width: 46%; margin-bottom: 6px; }
-.curso-titulo { color: #2f6fed; font-weight: 600; font-size: 9pt; }
-.curso-inst { color: #6b7076; font-size: 8.2pt; }
+}}
+.curso-item {{ width: 46%; margin-bottom: 6px; page-break-inside: avoid; }}
+.curso-titulo {{ color: {accent}; font-weight: 600; font-size: {9*s:.2f}pt; }}
+.curso-inst {{ color: {muted}; font-size: {8.2*s:.2f}pt; }}
 
-/* La columna izquierda es angosta (30%): apilar en 1 sola columna en vez de 2 */
-.col-left .exp-head { flex-direction: column; align-items: flex-start; gap: 1px; }
-.col-left .exp-meta { margin-top: 1px; }
-.col-left .cursos-grid { flex-direction: column; gap: 6px; }
-.col-left .curso-item { width: 100%; }
+/* .col-side es angosto (35%): apilar en 1 sola columna en vez de 2.
+En layout_columnas="una" no se usa .col-side (va todo en .stack, a todo
+el ancho), así que esas secciones quedan con el estilo "ancho" de siempre. */
+.col-side .exp-head {{ flex-direction: column; align-items: flex-start; gap: 1px; }}
+.col-side .exp-meta {{ margin-top: 1px; }}
+.col-side .cursos-grid {{ flex-direction: column; gap: 6px; }}
+.col-side .curso-item {{ width: 100%; }}
 """
 
 
@@ -273,8 +450,16 @@ def load_data():
     """DATA es el valor semilla; data.json (si existe) manda -- lo escribe la web."""
     if os.path.exists(DATA_FILE):
         with open(DATA_FILE, encoding="utf-8") as f:
-            return json.load(f)
-    return json.loads(json.dumps(DATA))  # copia: nadie debe mutar la constante semilla
+            data = json.load(f)
+    else:
+        data = json.loads(json.dumps(DATA))  # copia: nadie debe mutar la constante semilla
+
+    # Compat: data.json viejos guardaban un solo link (portfolio_label/url)
+    # en vez de la lista "webs". Se migra una sola vez, en memoria.
+    if "webs" not in data and (data.get("portfolio_label") or data.get("portfolio_url")):
+        data["webs"] = [{"label": data.pop("portfolio_label", ""), "url": data.pop("portfolio_url", "")}]
+
+    return data
 
 
 def save_data(data):
@@ -291,12 +476,14 @@ LABELS = {
 }
 
 
-# Ancho real (en px a 96dpi) del contenedor .skills dentro de .col-left, medido
-# renderizando la página: A4 210mm - 15mm*2 de margen = 180mm de contenido;
-# col-left 35% de eso, menos su padding-right (14px) y la parte del gap de
-# .columns que le toca. ponytail: si cambiás anchos de columna o de página,
-# volvé a medir (build_html + un screenshot/dump-dom con .skills.clientWidth).
-_SKILLS_ROW_WIDTH_PX = 216
+# Ancho real (en px a 96dpi) del contenedor .skills, medido renderizando la
+# página: A4 210mm - 15mm*2 de margen = 180mm de contenido (~680px).
+# NARROW = dentro de .col-side (35% de eso, menos su padding). WIDE = en
+# .stack, layout_columnas="una" (el ancho completo). ponytail: si cambiás
+# anchos de columna o de página, volvé a medir (build_html + un
+# screenshot/dump-dom con .skills.clientWidth).
+_SKILLS_ROW_WIDTH_NARROW_PX = 216
+_SKILLS_ROW_WIDTH_WIDE_PX = 680
 _SKILL_TAG_PAD_PX = 16  # padding horizontal (7px*2) + borde (1px*2)
 _SKILLS_GAP_PX = 5
 
@@ -310,11 +497,13 @@ def _tag_width_px(text):
         return len(text) * 5.2 + _SKILL_TAG_PAD_PX  # aproximación burda sin pymupdf
 
 
-def order_skills(skills, mode="auto"):
+def order_skills(skills, mode="auto", row_width_px=_SKILLS_ROW_WIDTH_NARROW_PX):
     """"manual": respeta el orden guardado (el de los botones ↑↓ del editor).
     "auto": empaquetado real por fila (best-fit decreasing) para maximizar el
     aprovechamiento lateral -- no es solo ordenar, es armar cada fila con la
-    combinación de tags que más la llena antes de pasar a la siguiente."""
+    combinación de tags que más la llena antes de pasar a la siguiente.
+    row_width_px: ancho real del contenedor -- distinto en .col-side (2
+    columnas) que en .stack (1 columna, ver _SKILLS_ROW_WIDTH_*_PX)."""
     if mode == "manual" or not skills:
         return list(skills)
 
@@ -322,7 +511,7 @@ def order_skills(skills, mode="auto"):
     rows = []
     while remaining:
         remaining.sort(key=lambda item: -item[1])
-        row, space, i = [], _SKILLS_ROW_WIDTH_PX, 0
+        row, space, i = [], row_width_px, 0
         while i < len(remaining):
             name, w = remaining[i]
             needed = w if not row else w + _SKILLS_GAP_PX
@@ -401,14 +590,52 @@ def translate_data(data):
     return d
 
 
+_MD_LINK_RE = re.compile(r"^\[([^\]]+)\]\((\S+)\)$")
+
+
+def _linkify(text):
+    """Acepta una URL pegada tal cual o un link estilo Markdown
+    "[texto](url)" -- en los dos casos devuelve un <a href> real y
+    funcional. Si no matchea ninguno de los dos, lo deja como texto plano
+    (por si alguien pone "a definir" en vez de un link)."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    m = _MD_LINK_RE.match(text)
+    if m:
+        label, url = m.group(1), m.group(2)
+    elif text.startswith(("http://", "https://")):
+        label, url = text, text
+    else:
+        return escape(text)
+    return f'<a href="{escape(url, quote=True)}">{escape(label)}</a>'
+
+
+def _whatsapp_link(phone):
+    """wa.me/<solo dígitos, con código de país> -- sin mensaje predefinido."""
+    digits = re.sub(r"\D", "", phone or "")
+    if not digits:
+        return escape(phone or "")
+    return f'<a href="https://wa.me/{digits}">{escape(phone)}</a>'
+
+
 def render_contact(c):
     # Texto plano, sin íconos Unicode: algunos ATS no parsean bien glifos
     # fuera del rango básico (el de link 🔗 en particular) y pueden mezclar
-    # basura con el teléfono/email.
+    # basura con el teléfono/email. Teléfono (WhatsApp), LinkedIn y sitio web
+    # sí quedan como hipervínculo real, el resto no son links.
     parts = []
     for key in ("telefono", "email", "linkedin", "web", "ubicacion"):
-        if c.get(key):
-            parts.append(f"<span>{escape(c[key])}</span>")
+        val = c.get(key)
+        if not val:
+            continue
+        if key == "telefono":
+            content = _whatsapp_link(val)
+        elif key in ("linkedin", "web"):
+            content = _linkify(val)
+        else:
+            content = escape(val)
+        parts.append(f"<span>{content}</span>")
     return ' <span class="sep">|</span> '.join(parts)
 
 
@@ -460,6 +687,20 @@ def render_cursos(items):
     return "\n".join(html)
 
 
+def render_webs(items):
+    html = []
+    for w in items:
+        label, url = (w.get("label") or "").strip(), (w.get("url") or "").strip()
+        parts = []
+        if label:
+            parts.append(f'<div class="web-item"><span class="label">{escape(label)}</span></div>')
+        if url:
+            parts.append(f'<div class="web-item">{_linkify(url)}</div>')
+        if parts:
+            html.append(f'<div class="web-entry">{"".join(parts)}</div>')
+    return "\n".join(html)
+
+
 def build_html(data, labels=None):
     labels = labels or LABELS["es"]
     foto_html = ""
@@ -467,9 +708,87 @@ def build_html(data, labels=None):
     if foto.startswith("data:") or (foto and os.path.exists(foto)):
         foto_html = f'<img class="photo" src="{escape(foto, quote=True)}">'
 
+    template = TEMPLATES.get(data.get("plantilla", "clasico"), TEMPLATES["clasico"])
+    css = _template_css(_effective_template(data, template))
+
+    layout = data.get("layout_columnas", "dos")  # "dos" | "una"
+    sidebar_pos = data.get("layout_sidebar", "derecha")  # "izquierda" | "derecha"
+    skills_row_px = _SKILLS_ROW_WIDTH_WIDE_PX if layout == "una" else _SKILLS_ROW_WIDTH_NARROW_PX
+    skills_html = render_skills(order_skills(
+        data["habilidades"], data.get("habilidades_orden", "auto"), skills_row_px))
+
+    # Una sección sin contenido no se muestra (ni el título) -- nada de
+    # "EXPERIENCIA" o "CURSOS" vacíos colgando sin nada abajo.
+    webs = [w for w in data.get("webs", []) if (w.get("label") or "").strip() or (w.get("url") or "").strip()]
+    web_block = ""
+    if webs:
+        web_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels['web'])}</div>
+            {render_webs(webs)}
+        </div>"""
+
+    habilidades_block = ""
+    if data.get("habilidades"):
+        habilidades_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels['habilidades'])}</div>
+            <div class="skills">{skills_html}</div>
+        </div>"""
+
+    educacion_block = ""
+    if data.get("educacion"):
+        educacion_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels['educacion'])}</div>
+            {render_educacion(data['educacion'])}
+        </div>"""
+
+    cursos_block = ""
+    if data.get("cursos"):
+        cursos_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels['cursos'])}</div>
+            <div class="cursos-grid">{render_cursos(data['cursos'])}</div>
+        </div>"""
+
+    sobre_mi_block = ""
+    if (data.get("sobre_mi") or "").strip():
+        sobre_mi_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels['sobre_mi'])}</div>
+            <div class="sobre-mi">{escape(data['sobre_mi'])}</div>
+        </div>"""
+
+    experiencia_block = ""
+    if data.get("experiencia"):
+        experiencia_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels['experiencia'])}</div>
+            {render_experiencia(data['experiencia'])}
+        </div>"""
+
+    side_blocks = web_block + habilidades_block + educacion_block + cursos_block
+    main_blocks = sobre_mi_block + experiencia_block
+
+    if layout == "una":
+        body_html = f'<div class="stack">{sobre_mi_block}{experiencia_block}{habilidades_block}{educacion_block}{cursos_block}{web_block}</div>'
+    elif sidebar_pos == "derecha":
+        body_html = f"""
+        <div class="columns">
+            <div class="col-main">{main_blocks}</div>
+            <div class="col-side side-right">{side_blocks}</div>
+        </div>"""
+    else:
+        body_html = f"""
+        <div class="columns">
+            <div class="col-side">{side_blocks}</div>
+            <div class="col-main">{main_blocks}</div>
+        </div>"""
+
     return f"""
     <html>
-    <head><meta charset="utf-8"><style>{CSS}</style></head>
+    <head><meta charset="utf-8"><style>{css}</style></head>
     <body>
         <div class="header">
             <div class="header-left">
@@ -479,41 +798,7 @@ def build_html(data, labels=None):
             </div>
             {foto_html}
         </div>
-
-        <div class="columns">
-            <div class="col-left">
-                <div class="section">
-                    <div class="section-title">{escape(labels['web'])}</div>
-                    <div class="web-item">
-                        <span class="label">{escape(data['portfolio_label'])}</span>
-                    </div>
-                    <div class="web-item"><a href="{escape(data['portfolio_url'], quote=True)}">{escape(data['portfolio_url'])}</a></div>
-                </div>
-                <div class="section">
-                    <div class="section-title">{escape(labels['habilidades'])}</div>
-                    <div class="skills">{render_skills(order_skills(data['habilidades'], data.get('habilidades_orden', 'auto')))}</div>
-                </div>
-                <div class="section">
-                    <div class="section-title">{escape(labels['educacion'])}</div>
-                    {render_educacion(data['educacion'])}
-                </div>
-                <div class="section">
-                    <div class="section-title">{escape(labels['cursos'])}</div>
-                    <div class="cursos-grid">{render_cursos(data['cursos'])}</div>
-                </div>
-            </div>
-
-            <div class="col-right">
-                <div class="section">
-                    <div class="section-title">{escape(labels['sobre_mi'])}</div>
-                    <div class="sobre-mi">{escape(data['sobre_mi'])}</div>
-                </div>
-                <div class="section">
-                    <div class="section-title">{escape(labels['experiencia'])}</div>
-                    {render_experiencia(data['experiencia'])}
-                </div>
-            </div>
-        </div>
+        {body_html}
     </body>
     </html>
     """
@@ -617,8 +902,11 @@ def _selfcheck():
     for s in packed:
         w = _tag_width_px(s)
         needed = w if row_w == 0 else w + _SKILLS_GAP_PX
-        row_w = w if row_w + needed > _SKILLS_ROW_WIDTH_PX and row_w > 0 else row_w + needed
-        assert row_w <= _SKILLS_ROW_WIDTH_PX + 0.01
+        row_w = w if row_w + needed > _SKILLS_ROW_WIDTH_NARROW_PX and row_w > 0 else row_w + needed
+        assert row_w <= _SKILLS_ROW_WIDTH_NARROW_PX + 0.01
+
+    packed_wide = order_skills(skills, "auto", row_width_px=_SKILLS_ROW_WIDTH_WIDE_PX)
+    assert sorted(packed_wide) == sorted(skills)
 
     print("selfcheck ok")
 
