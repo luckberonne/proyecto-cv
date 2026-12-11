@@ -3,9 +3,13 @@ __pycache__/
 .claude/
 
 # data.json y la foto SÍ se versionan (los datos reales viven en el repo).
-# El .bak (backup local) y los PDFs generados no.
+# El .bak (backup local) y lo generado no.
 data.json.bak
 CV-generado*.pdf
+CV-generado*.md
+CV-generado*.txt
+_previewpages_*.pdf
+_export_*.pdf
 
 # Caché de traducciones ES->EN (se regenera solo)
 .translate_cache.json

@@ -45,7 +45,13 @@ html,body{margin:0;height:100%;background:var(--bg);font-family:'Segoe UI',syste
 /* Sin padding en .editor-panel (y sin margen negativo acá) para que
 position:sticky calcule bien el punto de "pegado" -- con margen negativo
 en el elemento sticky se ve un resto del contenido de atrás al scrollear. */
-.tab-bar{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:0;background:#fff;padding:14px 22px 10px;border-bottom:1px solid var(--border);z-index:2;}
+.panel-head{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--border);z-index:2;}
+.version-bar{display:flex;align-items:center;gap:6px;padding:12px 22px 0;font-size:12px;font-weight:600;color:var(--text-muted);}
+.version-bar select{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font:inherit;font-weight:600;color:var(--text);background:#fff;}
+.version-bar .icon-btn:disabled{opacity:.4;cursor:default;}
+.version-hint{display:none;margin:8px 22px 0;padding:7px 10px;background:#fff8e6;border:1px solid #f3dfa6;border-radius:6px;font-size:11.5px;color:#7a5b00;line-height:1.4;}
+.version-hint.show{display:block;}
+.tab-bar{display:flex;flex-wrap:wrap;gap:4px;padding:10px 22px;}
 .tab-btn{border:none;background:#f2f4f7;color:var(--text-muted);padding:7px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
 .tab-btn:hover{background:#e7eaf0;}
 .tab-btn.active{background:var(--accent);color:#fff;}
@@ -115,6 +121,47 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
 #fotoInput{max-width:100%;font-size:12px;}
 .link-btn{background:none;border:none;color:var(--accent);font-size:11.5px;cursor:pointer;padding:0;text-align:left;font-family:inherit;}
 
+/* Ítems ocultos en la versión actual del CV ("Mostrar" destildado). */
+.card.is-hidden{opacity:.55;}
+.show-toggle{display:inline-flex;align-items:center;gap:4px;margin:0 4px 0 0;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;}
+.show-toggle input{display:inline-block;width:auto;margin:0;padding:0;cursor:pointer;}
+.hint{font-size:11.5px;color:var(--text-muted);line-height:1.45;margin:0 0 12px;}
+.hint.warn{color:#7a5b00;background:#fff8e6;border:1px solid #f3dfa6;border-radius:6px;padding:7px 10px;}
+
+/* Borrador recuperado del navegador */
+.draft-banner{display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 22px;background:#fff8e6;border-bottom:1px solid #f3dfa6;font-size:12.5px;color:#5c4500;flex-shrink:0;}
+.draft-banner.show{display:flex;}
+.draft-banner .link-btn{font-size:12.5px;font-weight:600;}
+
+/* Menú "Texto" (copiar / descargar como texto) */
+.menu-wrap{position:relative;}
+.menu{display:none;position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(20,25,40,.14);padding:5px;z-index:20;min-width:210px;}
+.menu.open{display:block;}
+.menu button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 10px;border-radius:5px;font:inherit;font-size:12.5px;color:var(--text);cursor:pointer;}
+.menu button:hover{background:#f2f4f7;}
+
+/* Pestaña Traducción */
+.tr-sec{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 8px;}
+.tr-item{border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px;background:#f8f9fb;}
+.tr-es{font-size:12px;color:var(--text-muted);margin-bottom:6px;white-space:pre-line;}
+.tr-item textarea{display:block;width:100%;padding:7px 9px;font-size:12.5px;font-family:inherit;color:var(--text);border:1px solid var(--border);border-radius:6px;resize:vertical;background:#fff;}
+.tr-foot{display:flex;justify-content:space-between;align-items:center;margin-top:5px;}
+.tr-state{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;}
+.tr-state.auto{color:var(--text-muted);}
+.tr-state.manual{color:var(--accent);}
+.tr-state.none{color:var(--danger);}
+
+/* Pestaña Aviso */
+.match-score{font-size:12.5px;margin:4px 0 16px;line-height:1.5;}
+.match-bar{height:8px;background:#eef1f5;border-radius:4px;overflow:hidden;margin-bottom:6px;}
+.match-bar span{display:block;height:100%;background:var(--accent);}
+.kw-list{margin-bottom:14px;}
+.kw{display:inline-block;padding:4px 9px;border-radius:12px;font-size:11.5px;font-weight:600;margin:0 4px 6px 0;border:none;font-family:inherit;}
+.kw.ok{background:#e6f6ec;color:#1f7a45;}
+.kw.miss{background:#fdecec;color:#b03030;cursor:pointer;}
+.kw.miss:hover{background:#fadada;}
+.kw.neutral{background:#f2f4f7;color:var(--text-muted);}
+
 /* ---------- Mobile: un panel por vez con toggle Editar/Vista ---------- */
 .mobile-switch{display:none;}
 @media (max-width:768px){
@@ -130,7 +177,10 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
   /* La preview se ajusta sola al ancho del teléfono -> el zoom sobra acá. */
   .zoom-controls{display:none;}
   /* Tabs en una sola fila con scroll horizontal en vez de envolver (menos alto). */
-  .tab-bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+  .tab-bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:10px 14px;}
+  .version-bar{padding:10px 14px 0;}
+  .version-hint{margin:8px 14px 0;}
+  .draft-banner{padding:8px 12px;}
   .tab-bar::-webkit-scrollbar{display:none;}
 
   /* Barra segmentada para alternar editor/preview (solo en mobile). */
@@ -174,11 +224,27 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
       <button id="saveBtn" class="btn btn-secondary" title="Guardar configuración (descarga un archivo)" aria-label="Guardar configuración">
         <svg class="btn-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span class="btn-text">Guardar</span>
       </button>
+      <div class="menu-wrap">
+        <button id="textBtn" class="btn btn-secondary" title="Exportar como texto (para LinkedIn o formularios)" aria-label="Exportar como texto" aria-haspopup="true">
+          <svg class="btn-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg><span class="btn-text">Texto</span>
+        </button>
+        <div class="menu" id="textMenu" role="menu">
+          <button data-act="copy" role="menuitem">Copiar como texto plano</button>
+          <button data-act="txt" role="menuitem">Descargar texto (.txt)</button>
+          <button data-act="md" role="menuitem">Descargar Markdown (.md)</button>
+        </div>
+      </div>
       <button id="exportBtn" class="btn btn-primary" title="Exportar PDF" aria-label="Exportar PDF">
         <svg class="btn-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="btn-text" id="exportBtnText">Exportar PDF (ES)</span>
       </button>
     </div>
   </header>
+
+  <div class="draft-banner" id="draftBanner">
+    <span id="draftBannerText"></span>
+    <button type="button" class="link-btn" id="draftDiscardBtn">Descartar y volver a data.json</button>
+    <button type="button" class="link-btn" id="draftCloseBtn">Cerrar</button>
+  </div>
 
   <div class="mobile-switch" id="mobileSwitch">
     <button type="button" class="ms-btn active" data-view="editor">✏️ Editar</button>
@@ -188,13 +254,25 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
   <div class="workspace">
     <aside class="editor-panel" id="editorPanel">
 
-      <div class="tab-bar" id="tabBar">
-        <button class="tab-btn" data-tab="perfil">Perfil</button>
-        <button class="tab-btn" data-tab="habilidades">Habilidades</button>
-        <button class="tab-btn" data-tab="experiencia">Experiencia</button>
-        <button class="tab-btn" data-tab="educacion">Educación</button>
-        <button class="tab-btn" data-tab="cursos">Cursos</button>
-        <button class="tab-btn" data-tab="diseno">Diseño</button>
+      <div class="panel-head">
+        <div class="version-bar">
+          <span>Versión</span>
+          <select id="versionSelect" title="Versión del CV que estás editando y exportando"></select>
+          <button type="button" class="icon-btn" id="versionNewBtn" title="Nueva versión (copia de la actual)">+</button>
+          <button type="button" class="icon-btn" id="versionRenameBtn" title="Renombrar versión">&#9998;</button>
+          <button type="button" class="icon-btn danger" id="versionDeleteBtn" title="Borrar versión">&times;</button>
+        </div>
+        <div class="version-hint" id="versionHint"></div>
+        <div class="tab-bar" id="tabBar">
+          <button class="tab-btn" data-tab="perfil">Perfil</button>
+          <button class="tab-btn" data-tab="habilidades">Habilidades</button>
+          <button class="tab-btn" data-tab="experiencia">Experiencia</button>
+          <button class="tab-btn" data-tab="educacion">Educación</button>
+          <button class="tab-btn" data-tab="cursos">Cursos e idiomas</button>
+          <button class="tab-btn" data-tab="diseno">Diseño</button>
+          <button class="tab-btn" data-tab="traduccion">Traducción</button>
+          <button class="tab-btn" data-tab="aviso">Aviso</button>
+        </div>
       </div>
 
       <div class="editor-content">
@@ -272,6 +350,10 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
           <h2>Cursos</h2>
           <div id="cursosForm"></div>
         </div>
+        <div class="editor-section">
+          <h2>Idiomas</h2>
+          <div id="idiomasForm"></div>
+        </div>
       </div>
 
       <div class="tab-panel" data-tab="diseno">
@@ -325,6 +407,29 @@ seleccionado") que no encoge -- sin esto desborda el ancho en pantallas chicas. 
         </div>
       </div>
 
+      <div class="tab-panel" data-tab="traduccion">
+        <div class="editor-section">
+          <h2>Traducción al inglés</h2>
+          <p class="hint">Así sale cada texto en la Vista EN y en el PDF en inglés. Si una
+          traducción automática no te convence, corregila acá: la tuya queda guardada en
+          tu CV y manda siempre. Si después cambiás el texto en español, se vuelve a
+          traducir solo.</p>
+          <div id="trList"></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-tab="aviso">
+        <div class="editor-section">
+          <h2>Comparar con un aviso de trabajo</h2>
+          <p class="hint">Pegá la descripción de una búsqueda y te muestro qué términos
+          técnicos del aviso aparecen en tu CV y cuáles no: es lo que suelen filtrar los
+          sistemas de selección (ATS). Acepta avisos en español o en inglés.</p>
+          <label><textarea id="avisoText" rows="9" placeholder="Pegá acá el texto del aviso..."></textarea></label>
+          <button type="button" class="btn-add" id="matchBtn">Comparar con mi CV</button>
+          <div id="matchResult" style="margin-top:16px"></div>
+        </div>
+      </div>
+
       </div>
 
     </aside>
@@ -345,6 +450,8 @@ const cv = {{ data | tojson }};
 const TEMPLATE_ACCENTS = {{ template_accents | tojson }};
 
 function escAttr(s){ return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+function escHtml(s){ return escAttr(s).replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+const clone = x => JSON.parse(JSON.stringify(x));
 function getPath(obj, path){ return path.split('.').reduce((cur,p)=>cur==null?cur:cur[p], obj); }
 function setPath(obj, path, value){
   const parts = path.split('.');
@@ -352,6 +459,113 @@ function setPath(obj, path, value){
   for (let i=0;i<parts.length-1;i++){ cur = cur[parts[i]]; }
   cur[parts[parts.length-1]] = value;
 }
+
+// Un data.json viejo o importado puede no traer las claves nuevas: completarlas
+// acá evita chequear "si existe" en cada función del editor.
+function normalizeCv(){
+  for (const k of ['habilidades','experiencia','educacion','cursos','webs','idiomas']) {
+    if (!Array.isArray(cv[k])) cv[k] = [];
+  }
+  if (!cv.contacto || typeof cv.contacto !== 'object') cv.contacto = {};
+  for (const k of ['versiones','traducciones']) {
+    if (!cv[k] || typeof cv[k] !== 'object' || Array.isArray(cv[k])) cv[k] = {};
+  }
+  if (typeof cv.version_activa !== 'string' || !cv.versiones[cv.version_activa]) cv.version_activa = '';
+  cv.experiencia.forEach(e => { if (!Array.isArray(e.bullets)) e.bullets = []; });
+}
+// Reemplaza el contenido de cv manteniendo la MISMA referencia (todo el
+// código usa la variable cv; reasignarla rompería los listeners).
+function replaceCv(data){
+  Object.keys(cv).forEach(k => delete cv[k]);
+  Object.assign(cv, data);
+  normalizeCv();
+}
+
+/* ---------- Versiones del CV ----------
+   Rol, Sobre mí y Habilidades son propios de cada versión (cv.versiones[nombre]);
+   experiencia/educación/cursos/idiomas/webs se comparten, y cada ítem puede
+   ocultarse en algunas versiones (item.ocultar_en = [nombres], "" = Principal).
+   generar_cv.apply_version hace lo mismo del lado del servidor. */
+const VERSIONED = ['rol','sobre_mi','habilidades','habilidades_orden'];
+const VERSIONED_DEFAULTS = {rol:'', sobre_mi:'', habilidades:[], habilidades_orden:'auto'};
+const ITEM_SECTIONS = ['experiencia','educacion','cursos','idiomas','webs'];
+function activeVersion(){ return cv.version_activa && cv.versiones[cv.version_activa] ? cv.version_activa : ''; }
+// Objeto que guarda el campo `key` en la versión activa (cv mismo si es la Principal).
+function holder(key){
+  const v = activeVersion();
+  if (!v || !VERSIONED.includes(key)) return cv;
+  const obj = cv.versiones[v];
+  if (!(key in obj)) obj[key] = clone(cv[key] ?? VERSIONED_DEFAULTS[key]);
+  return obj;
+}
+function sectionArr(section){ return holder(section)[section]; }
+function cvGet(path){ return getPath(holder(path.split('.')[0]), path); }
+function cvSet(path, value){ setPath(holder(path.split('.')[0]), path, value); }
+function isHidden(item){ return (item.ocultar_en || []).includes(activeVersion()); }
+function toggleHidden(section, i, show){
+  const item = cv[section][i], v = activeVersion();
+  const list = (item.ocultar_en || []).filter(x => x !== v);
+  if (!show) list.push(v);
+  if (list.length) item.ocultar_en = list; else delete item.ocultar_en;
+  rerenderSection(section);
+}
+function eachItem(fn){ ITEM_SECTIONS.forEach(s => cv[s].forEach(fn)); }
+
+function renderVersionBar(){
+  const v = activeVersion();
+  const sel = document.getElementById('versionSelect');
+  sel.innerHTML = '<option value="">Principal</option>' +
+    Object.keys(cv.versiones).map(n => `<option value="${escAttr(n)}">${escHtml(n)}</option>`).join('');
+  sel.value = v;
+  document.getElementById('versionRenameBtn').disabled = !v;
+  document.getElementById('versionDeleteBtn').disabled = !v;
+  const hint = document.getElementById('versionHint');
+  hint.classList.toggle('show', !!v);
+  hint.textContent = v ? `Versión "${v}": el rol, el "Sobre mí" y las habilidades son propios de esta versión; lo demás se comparte con las otras. Destildá "Mostrar" en un ítem para ocultarlo solo acá.` : '';
+}
+function askVersionName(msg, current){
+  const name = (prompt(msg, current || '') || '').trim();
+  if (!name || name === current) return null;
+  if (name.toLowerCase() === 'principal' || cv.versiones[name]) { alert('Ya existe una versión con ese nombre.'); return null; }
+  return name;
+}
+function switchVersion(name){
+  cv.version_activa = name;
+  renderEverything();
+}
+document.getElementById('versionSelect').addEventListener('change', e => switchVersion(e.target.value));
+document.getElementById('versionNewBtn').addEventListener('click', () => {
+  const name = askVersionName('Nombre de la nueva versión (ej. "Backend"). Arranca como copia de la que estás viendo.');
+  if (!name) return;
+  const from = activeVersion();
+  const obj = {};
+  VERSIONED.forEach(k => { obj[k] = clone(holder(k)[k] ?? VERSIONED_DEFAULTS[k]); });
+  cv.versiones[name] = obj;
+  eachItem(item => { if ((item.ocultar_en || []).includes(from)) item.ocultar_en.push(name); });
+  switchVersion(name);
+  toast(`Versión "${name}" creada ✓`);
+});
+document.getElementById('versionRenameBtn').addEventListener('click', () => {
+  const v = activeVersion();
+  const name = askVersionName('Nuevo nombre para la versión:', v);
+  if (!v || !name) return;
+  const renamed = {};
+  Object.keys(cv.versiones).forEach(k => { renamed[k === v ? name : k] = cv.versiones[k]; });
+  cv.versiones = renamed;
+  eachItem(item => { if (item.ocultar_en) item.ocultar_en = item.ocultar_en.map(x => x === v ? name : x); });
+  switchVersion(name);
+});
+document.getElementById('versionDeleteBtn').addEventListener('click', () => {
+  const v = activeVersion();
+  if (!v || !confirm(`¿Borrar la versión "${v}"? La experiencia, educación y demás datos compartidos no se tocan.`)) return;
+  delete cv.versiones[v];
+  eachItem(item => {
+    if (!item.ocultar_en) return;
+    item.ocultar_en = item.ocultar_en.filter(x => x !== v);
+    if (!item.ocultar_en.length) delete item.ocultar_en;
+  });
+  switchVersion('');
+});
 
 /* ---------- Vista previa (renderizada por el servidor, misma plantilla que --en) ----------
    1 página: iframe HTML en vivo (rápido). 2+ páginas: se pide el PDF real
@@ -426,9 +640,8 @@ async function doPreviewFetch(){
     let contentHeight;
     try { contentHeight = frame.contentDocument.body.scrollHeight; } catch (e) { return; }
     currentPages = Math.max(1, Math.ceil((contentHeight - 2) / PAGE_HEIGHT_PX)); // -2px tolerancia de redondeo
-    updatePageCountUI(currentPages);
-
     if (currentPages <= 1) {
+      updatePageCountUI(1);  // con 2+ el contador espera al PDF real (puede ser menos)
       showSinglePageMode();
       applyScale();
       return;
@@ -447,6 +660,11 @@ async function doPreviewFetch(){
       return;
     }
     const json = await pagesRes.json();
+    // El alto del HTML es una estimación: el PDF real (con los márgenes de
+    // @page) a veces entra en menos hojas. El contador usa lo que dice el PDF,
+    // y se muestran sus páginas aunque sea una sola (el iframe recortaría).
+    currentPages = json.pages.length;
+    updatePageCountUI(currentPages);
     renderPageImages(json.pages);
     showMultiPageMode();
     applyScale();
@@ -455,6 +673,7 @@ async function doPreviewFetch(){
   }
 }
 function updatePreview(immediate){
+  scheduleDraft();  // todo cambio del CV pasa por acá -> también se autoguarda
   clearTimeout(previewTimer);
   if (immediate) { doPreviewFetch(); return; }
   // EN traduce por API en cada request -- debounce más largo para no golpearla en cada tecla.
@@ -477,22 +696,25 @@ document.getElementById('langToggle').addEventListener('click', function(e){
 function fillStaticFields(){
   document.querySelectorAll('[data-path]').forEach(el => {
     const path = el.dataset.path;
-    if (path.startsWith('habilidades.') || path.startsWith('experiencia.') || path.startsWith('educacion.') || path.startsWith('cursos.') || path.startsWith('webs.')) return;
-    const val = getPath(cv, path);
+    if (/^(habilidades|experiencia|educacion|cursos|webs|idiomas)\./.test(path)) return;
+    const val = cvGet(path);
+    // Al cambiar de versión un campo vacío tiene que vaciarse (no quedarse con
+    // el valor de la versión anterior); un <select> sin valor queda como está.
     if (val != null) el.value = val;
+    else if (el.tagName !== 'SELECT') el.value = '';
   });
 }
 
 /* ---------- Formulario: secciones dinámicas ---------- */
 function moveItem(section, i, dir){
-  const arr = cv[section];
+  const arr = sectionArr(section);
   const j = i + dir;
   if (j < 0 || j >= arr.length) return;
   [arr[i], arr[j]] = [arr[j], arr[i]];
   rerenderSection(section);
 }
 function removeItem(section, i){
-  cv[section].splice(i, 1);
+  sectionArr(section).splice(i, 1);
   rerenderSection(section);
 }
 function rerenderSection(section){
@@ -501,17 +723,35 @@ function rerenderSection(section){
     experiencia: renderExperienciaForm,
     educacion: renderEducacionForm,
     cursos: renderCursosForm,
+    idiomas: renderIdiomasForm,
     webs: renderWebsForm
   })[section]();
   updatePreview();
 }
+// Cabecera de cada tarjeta: "Mostrar" (en la versión actual), subir/bajar, borrar.
+function cardHead(section, i, title){
+  const hidden = isHidden(cv[section][i]);
+  return `
+    <div class="card-head">
+      <span class="card-index">${title}</span>
+      <div class="card-actions">
+        <label class="show-toggle" title="Mostrar este ítem en la versión actual del CV (destildalo para ocultarlo sin borrarlo)">
+          <input type="checkbox" ${hidden ? '' : 'checked'} onchange="toggleHidden('${section}',${i},this.checked)">Mostrar
+        </label>
+        <button class="icon-btn" onclick="moveItem('${section}',${i},-1)" title="Subir">&uarr;</button>
+        <button class="icon-btn" onclick="moveItem('${section}',${i},1)" title="Bajar">&darr;</button>
+        <button class="icon-btn danger" onclick="removeItem('${section}',${i})" title="Eliminar">&times;</button>
+      </div>
+    </div>`;
+}
+const cardClass = (section, i) => 'card' + (isHidden(cv[section][i]) ? ' is-hidden' : '');
 
 function renderHabilidadesForm(){
   const el = document.getElementById('habilidadesForm');
   // Con orden automático, reordenar a mano no cambia nada (el packing lo
   // recalcula solo) -- las flechas ↑↓ solo tienen sentido en modo manual.
-  const manual = cv.habilidades_orden === 'manual';
-  el.innerHTML = cv.habilidades.map((s,i) => `
+  const manual = cvGet('habilidades_orden') === 'manual';
+  el.innerHTML = sectionArr('habilidades').map((s,i) => `
     <div class="chip-row">
       <input type="text" data-path="habilidades.${i}" value="${escAttr(s)}">
       ${manual ? `
@@ -523,22 +763,15 @@ function renderHabilidadesForm(){
   `).join('') + `<button class="btn-add" onclick="addHabilidad()">+ Agregar habilidad</button>`;
 }
 function addHabilidad(){
-  cv.habilidades.push('Nueva habilidad');
+  sectionArr('habilidades').push('Nueva habilidad');
   rerenderSection('habilidades');
 }
 
 function renderExperienciaForm(){
   const el = document.getElementById('experienciaForm');
   el.innerHTML = cv.experiencia.map((e,i) => `
-    <div class="card">
-      <div class="card-head">
-        <span class="card-index">Experiencia ${i+1}</span>
-        <div class="card-actions">
-          <button class="icon-btn" onclick="moveItem('experiencia',${i},-1)" title="Subir">&uarr;</button>
-          <button class="icon-btn" onclick="moveItem('experiencia',${i},1)" title="Bajar">&darr;</button>
-          <button class="icon-btn danger" onclick="removeItem('experiencia',${i})" title="Eliminar">&times;</button>
-        </div>
-      </div>
+    <div class="${cardClass('experiencia', i)}">
+      ${cardHead('experiencia', i, 'Experiencia ' + (i+1))}
       <label><span>Título</span><input type="text" data-path="experiencia.${i}.titulo" value="${escAttr(e.titulo)}"></label>
       <label><span>Empresa</span><input type="text" data-path="experiencia.${i}.empresa" value="${escAttr(e.empresa)}"></label>
       <div class="field-row">
@@ -574,15 +807,8 @@ function removeBullet(i,j){
 function renderEducacionForm(){
   const el = document.getElementById('educacionForm');
   el.innerHTML = cv.educacion.map((e,i) => `
-    <div class="card">
-      <div class="card-head">
-        <span class="card-index">Educación ${i+1}</span>
-        <div class="card-actions">
-          <button class="icon-btn" onclick="moveItem('educacion',${i},-1)" title="Subir">&uarr;</button>
-          <button class="icon-btn" onclick="moveItem('educacion',${i},1)" title="Bajar">&darr;</button>
-          <button class="icon-btn danger" onclick="removeItem('educacion',${i})" title="Eliminar">&times;</button>
-        </div>
-      </div>
+    <div class="${cardClass('educacion', i)}">
+      ${cardHead('educacion', i, 'Educación ' + (i+1))}
       <label><span>Título</span><input type="text" data-path="educacion.${i}.titulo" value="${escAttr(e.titulo)}"></label>
       <label><span>Institución</span><input type="text" data-path="educacion.${i}.institucion" value="${escAttr(e.institucion)}"></label>
       <div class="field-row">
@@ -600,15 +826,8 @@ function addEducacion(){
 function renderCursosForm(){
   const el = document.getElementById('cursosForm');
   el.innerHTML = cv.cursos.map((c,i) => `
-    <div class="card">
-      <div class="card-head">
-        <span class="card-index">Curso ${i+1}</span>
-        <div class="card-actions">
-          <button class="icon-btn" onclick="moveItem('cursos',${i},-1)" title="Subir">&uarr;</button>
-          <button class="icon-btn" onclick="moveItem('cursos',${i},1)" title="Bajar">&darr;</button>
-          <button class="icon-btn danger" onclick="removeItem('cursos',${i})" title="Eliminar">&times;</button>
-        </div>
-      </div>
+    <div class="${cardClass('cursos', i)}">
+      ${cardHead('cursos', i, 'Curso ' + (i+1))}
       <label><span>Título</span><input type="text" data-path="cursos.${i}.titulo" value="${escAttr(c.titulo)}"></label>
       <label><span>Institución</span><input type="text" data-path="cursos.${i}.institucion" value="${escAttr(c.institucion)}"></label>
     </div>
@@ -619,18 +838,29 @@ function addCurso(){
   rerenderSection('cursos');
 }
 
+function renderIdiomasForm(){
+  const el = document.getElementById('idiomasForm');
+  el.innerHTML = cv.idiomas.map((it,i) => `
+    <div class="${cardClass('idiomas', i)}">
+      ${cardHead('idiomas', i, 'Idioma ' + (i+1))}
+      <div class="field-row">
+        <label><span>Idioma</span><input type="text" data-path="idiomas.${i}.idioma" value="${escAttr(it.idioma)}"></label>
+        <label><span>Nivel</span><input type="text" data-path="idiomas.${i}.nivel" value="${escAttr(it.nivel)}" placeholder="Ej. Avanzado (C1), Nativo"></label>
+      </div>
+      <label><span>Institución o certificación (opcional)</span><input type="text" data-path="idiomas.${i}.institucion" value="${escAttr(it.institucion)}"></label>
+    </div>
+  `).join('') + `<button class="btn-add" onclick="addIdioma()">+ Agregar idioma</button>`;
+}
+function addIdioma(){
+  cv.idiomas.push({idioma:'Idioma', nivel:'Nivel', institucion:''});
+  rerenderSection('idiomas');
+}
+
 function renderWebsForm(){
   const el = document.getElementById('websForm');
   el.innerHTML = cv.webs.map((w,i) => `
-    <div class="card">
-      <div class="card-head">
-        <span class="card-index">Sitio ${i+1}</span>
-        <div class="card-actions">
-          <button class="icon-btn" onclick="moveItem('webs',${i},-1)" title="Subir">&uarr;</button>
-          <button class="icon-btn" onclick="moveItem('webs',${i},1)" title="Bajar">&darr;</button>
-          <button class="icon-btn danger" onclick="removeItem('webs',${i})" title="Eliminar">&times;</button>
-        </div>
-      </div>
+    <div class="${cardClass('webs', i)}">
+      ${cardHead('webs', i, 'Sitio ' + (i+1))}
       <label><span>Etiqueta</span><input type="text" data-path="webs.${i}.label" value="${escAttr(w.label)}"></label>
       <label><span>URL</span><input type="text" data-path="webs.${i}.url" value="${escAttr(w.url)}"></label>
     </div>
@@ -654,9 +884,31 @@ document.getElementById('fotoInput').addEventListener('change', function(e){
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = function(){ cv.foto = reader.result; updatePreview(); renderFotoThumb(); };
+  reader.onload = async function(){ cv.foto = await downscaleImage(reader.result); updatePreview(); renderFotoThumb(); };
   reader.readAsDataURL(file);
 });
+// La foto en el CV mide como mucho 88px: una de celular (3-5 MB) viajaba
+// entera en cada vista previa y no entraba en el autoguardado del navegador.
+// 600px de lado sobra para imprimir a 300dpi ese tamaño.
+function downscaleImage(dataUrl, max = 600){
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      if (scale === 1 && dataUrl.length < 400000) return resolve(dataUrl);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';  // un PNG transparente no queda con fondo negro al pasar a JPEG
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
 document.getElementById('fotoRemoveBtn').addEventListener('click', function(){
   cv.foto = null;
   document.getElementById('fotoInput').value = '';
@@ -680,9 +932,10 @@ document.getElementById('colorAcentoReset').addEventListener('click', function()
   updatePreview();
 });
 document.getElementById('editorPanel').addEventListener('input', function(e){
+  if (e.target.dataset.tr != null) { editTranslation(+e.target.dataset.tr, e.target.value); return; }
   const path = e.target.dataset.path;
   if (!path) return;
-  setPath(cv, path, e.target.value);
+  cvSet(path, e.target.value);
   if (path === 'layout_columnas') updateLayoutSidebarState();
   if (path === 'plantilla' && !cv.color_acento) syncColorSwatch();
   if (path === 'habilidades_orden') renderHabilidadesForm();
@@ -747,7 +1000,7 @@ function applyScale(){
   const availableHeight = panel.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   const widthScale = availableWidth / PAGE_WIDTH_PX;
 
-  if (currentPages <= 1) {
+  if (!document.getElementById('pagesImages').classList.contains('show')) {
     // 1 página entra completa sin scroll (ancho Y alto) antes del zoom manual.
     const fitScale = Math.min(widthScale, availableHeight / PAGE_HEIGHT_PX, 1);
     const scale = fitScale * zoomLevel;
@@ -764,7 +1017,11 @@ function applyScale(){
     // verticalmente, como cualquier preview de documento. Son <img>, no
     // iframes de tamaño fijo, así que un simple width alcanza (sin el
     // truco de page-shell/transform que necesita el iframe).
-    const fitScale = Math.min(widthScale, 1);
+    // Una sola hoja (el PDF entró en 1 aunque el HTML estimaba más) se
+    // ajusta igual que en el modo iframe: entera, sin scroll.
+    const fitScale = currentPages <= 1
+      ? Math.min(widthScale, availableHeight / PAGE_HEIGHT_PX, 1)
+      : Math.min(widthScale, 1);
     const scale = fitScale * zoomLevel;
     document.querySelectorAll('#pagesImages img').forEach(img => {
       img.style.width = (PAGE_WIDTH_PX * scale) + 'px';
@@ -791,6 +1048,7 @@ function warnUntranslated(res){
 
 /* ---------- Re-render completo (init + importar) ---------- */
 function renderEverything(){
+  renderVersionBar();
   fillStaticFields();
   updateLayoutSidebarState();
   syncColorSwatch();
@@ -798,8 +1056,10 @@ function renderEverything(){
   renderExperienciaForm();
   renderEducacionForm();
   renderCursosForm();
+  renderIdiomasForm();
   renderWebsForm();
   renderFotoThumb();
+  if (document.querySelector('.tab-panel.active')?.dataset.tab === 'traduccion') loadTranslations();
   updateExportBtnLabel();
   updatePreview(true);
 }
@@ -836,10 +1096,7 @@ document.getElementById('importFile').addEventListener('change', async function(
     if (typeof data !== 'object' || data === null || Array.isArray(data)) {
       throw new Error('el archivo no es una configuración válida');
     }
-    // Reemplazar el contenido de cv manteniendo la MISMA referencia (todo el
-    // código usa la variable cv; reasignarla rompería los listeners).
-    Object.keys(cv).forEach(k => delete cv[k]);
-    Object.assign(cv, data);
+    replaceCv(data);
     renderEverything();
     toast('Configuración importada ✓');
   } catch (err) {
@@ -868,17 +1125,7 @@ async function exportPdf(lang, btn){
       return;
     }
     warnUntranslated(res);
-    // Usar el nombre que puso el servidor (LucasBeronne-CV.pdf) -- si no, el
-    // a.download local pisaría ese nombre con uno fijo.
-    const dispo = res.headers.get('Content-Disposition') || '';
-    const m = dispo.match(/filename="?([^";]+)"?/i);
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = m ? m[1].trim() : (lang === 'en' ? 'Resume.pdf' : 'CV.pdf');
-    a.click();
-    URL.revokeObjectURL(url);
+    await downloadResponse(res, lang === 'en' ? 'Resume.pdf' : 'CV.pdf');
   } finally {
     btn.disabled = false;
     label.textContent = original;
@@ -886,11 +1133,265 @@ async function exportPdf(lang, btn){
 }
 document.getElementById('exportBtn').addEventListener('click', function(){ exportPdf(previewLang, this); });
 
+// Usar el nombre que puso el servidor (LucasBeronne-CV.pdf) -- si no, el
+// a.download local pisaría ese nombre con uno fijo.
+async function downloadResponse(res, fallbackName){
+  const dispo = res.headers.get('Content-Disposition') || '';
+  const m = dispo.match(/filename="?([^";]+)"?/i);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = m ? m[1].trim() : fallbackName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ---------- Exportar como texto (en el idioma de la vista) ---------- */
+async function fetchText(fmt){
+  const res = await fetch('/api/export-text', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({data: cv, lang: previewLang, fmt}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'No se pudo generar el texto.');
+  }
+  warnUntranslated(res);
+  return res;
+}
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* http sin HTTPS: sin API de portapapeles */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+const textMenu = document.getElementById('textMenu');
+document.getElementById('textBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  textMenu.classList.toggle('open');
+});
+document.addEventListener('click', () => textMenu.classList.remove('open'));
+textMenu.addEventListener('click', async e => {
+  const act = e.target.closest('button')?.dataset.act;
+  if (!act) return;
+  textMenu.classList.remove('open');
+  try {
+    if (act === 'copy') {
+      const text = await (await fetchText('txt')).text();
+      toast(await copyText(text) ? 'Texto del CV copiado ✓' : 'No se pudo copiar: usá "Descargar texto".', 4000);
+    } else {
+      await downloadResponse(await fetchText(act), 'CV.' + act);
+    }
+  } catch (err) {
+    toast(err.message, 6000);
+  }
+});
+
+/* ---------- Pestaña Traducción ----------
+   Las traducciones a mano se guardan en cv.traducciones (texto en español ->
+   en inglés) y mandan sobre la automática (ver generar_cv.translate_data). */
+let trItems = [];
+let trToken = 0;
+async function loadTranslations(){
+  const list = document.getElementById('trList');
+  const token = ++trToken;
+  list.innerHTML = '<p class="hint">Cargando traducciones...</p>';
+  let json = null;
+  try {
+    const res = await fetch('/api/translations', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({data: cv}),
+    });
+    if (res.ok) json = await res.json();
+  } catch (e) { /* sin conexión con el servidor */ }
+  if (token !== trToken) return;
+  if (!json) { list.innerHTML = '<p class="hint warn">No se pudieron cargar las traducciones.</p>'; return; }
+  trItems = json.items;
+  let html = json.error
+    ? `<p class="hint warn">El traductor automático no respondió (${escHtml(json.error)}). Podés escribir a mano las que falten.</p>`
+    : '';
+  if (json.sin_uso && json.sin_uso.length) {
+    html += `<p class="hint warn">Tenés ${json.sin_uso.length} traducción(es) a mano de textos que ya no están en ninguna versión del CV.
+      <button type="button" class="link-btn" id="trPruneBtn">Borrarlas</button></p>`;
+  }
+  let lastSec = '';
+  html += trItems.map((it, i) => {
+    const head = it.seccion !== lastSec ? `<div class="tr-sec">${escHtml(it.seccion)}</div>` : '';
+    lastSec = it.seccion;
+    const rows = Math.min(8, Math.max(1, Math.ceil((it.manual || it.auto || it.es).length / 48)));
+    return head + `
+      <div class="tr-item" id="tr-${i}">
+        <div class="tr-es">${escHtml(it.es)}</div>
+        <textarea rows="${rows}" data-tr="${i}" placeholder="Sin traducción automática: escribila acá">${escHtml(it.manual || it.auto || '')}</textarea>
+        <div class="tr-foot">
+          <span class="tr-state"></span>
+          <button type="button" class="link-btn" onclick="resetTranslation(${i})">Volver a la automática</button>
+        </div>
+      </div>`;
+  }).join('');
+  list.innerHTML = html || '<p class="hint">No hay textos para traducir.</p>';
+  trItems.forEach((_, i) => updateTrState(i));
+  const prune = document.getElementById('trPruneBtn');
+  if (prune) prune.addEventListener('click', () => {
+    json.sin_uso.forEach(es => delete cv.traducciones[es]);
+    scheduleDraft();
+    loadTranslations();
+  });
+}
+function updateTrState(i){
+  const it = trItems[i];
+  const box = document.getElementById('tr-' + i);
+  const st = cv.traducciones[it.es] ? 'manual' : (it.auto ? 'auto' : 'none');
+  const label = box.querySelector('.tr-state');
+  label.textContent = {manual: 'Corregida a mano', auto: 'Automática', none: 'Sin traducir'}[st];
+  label.className = 'tr-state ' + st;
+  box.querySelector('.link-btn').style.display = st === 'manual' && it.auto ? '' : 'none';
+}
+function editTranslation(i, value){
+  const it = trItems[i];
+  if (!value.trim() || value === it.auto) delete cv.traducciones[it.es];
+  else cv.traducciones[it.es] = value;
+  updateTrState(i);
+  afterTranslationEdit();
+}
+function resetTranslation(i){
+  const it = trItems[i];
+  delete cv.traducciones[it.es];
+  document.querySelector(`[data-tr="${i}"]`).value = it.auto || '';
+  updateTrState(i);
+  afterTranslationEdit();
+}
+function afterTranslationEdit(){
+  if (previewLang === 'en') updatePreview(); else scheduleDraft();
+}
+
+/* ---------- Pestaña Aviso: comparar el CV con una búsqueda ---------- */
+const AVISO_KEY = 'cv-editor-aviso';
+document.getElementById('avisoText').value = localStorage.getItem(AVISO_KEY) || '';
+document.getElementById('matchBtn').addEventListener('click', async function(){
+  const aviso = document.getElementById('avisoText').value;
+  if (!aviso.trim()) { toast('Pegá primero el texto del aviso.'); return; }
+  try { localStorage.setItem(AVISO_KEY, aviso); } catch (e) { /* sin lugar: no pasa nada */ }
+  this.disabled = true;
+  this.textContent = 'Comparando...';
+  try {
+    const res = await fetch('/api/match', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({data: cv, aviso}),
+    });
+    if (!res.ok) throw new Error();
+    renderMatch(await res.json());
+  } catch (e) {
+    toast('No se pudo comparar con el aviso.', 4000);
+  } finally {
+    this.disabled = false;
+    this.textContent = 'Comparar con mi CV';
+  }
+});
+function renderMatch(r){
+  const total = r.encontradas.length + r.faltantes.length;
+  let html = r.puntaje == null
+    ? '<p class="hint">No encontré términos técnicos conocidos en el aviso; mirá igual las palabras que más se repiten.</p>'
+    : `<div class="match-score"><div class="match-bar"><span style="width:${r.puntaje}%"></span></div>
+       <b>${r.puntaje}%</b> de los términos técnicos del aviso están en tu CV (${r.encontradas.length} de ${total}).</div>`;
+  if (r.faltantes.length) {
+    html += `<span class="mini-label">Faltan en tu CV</span>
+      <div class="kw-list">${r.faltantes.map(k => `<button type="button" class="kw miss" data-k="${escAttr(k)}" title="Click para agregarla a Habilidades">${escHtml(k)} +</button>`).join('')}</div>
+      <p class="hint">Agregá solo las que realmente manejás: un click la suma a Habilidades (de la versión actual).</p>`;
+  }
+  if (r.encontradas.length) {
+    html += `<span class="mini-label">Ya están en tu CV</span>
+      <div class="kw-list">${r.encontradas.map(k => `<span class="kw ok">${escHtml(k)} ✓</span>`).join('')}</div>`;
+  }
+  if (r.otras.length) {
+    html += `<span class="mini-label">Otras palabras que se repiten en el aviso</span>
+      <div class="kw-list">${r.otras.map(o => `<span class="kw ${o.en_cv ? 'ok' : 'neutral'}">${escHtml(o.palabra)}${o.en_cv ? ' ✓' : ''}</span>`).join('')}</div>`;
+  }
+  document.getElementById('matchResult').innerHTML = html;
+}
+document.getElementById('matchResult').addEventListener('click', e => {
+  const btn = e.target.closest('.kw.miss');
+  if (!btn) return;
+  const skills = sectionArr('habilidades');
+  if (!skills.includes(btn.dataset.k)) skills.push(btn.dataset.k);
+  btn.className = 'kw ok';
+  btn.textContent = btn.dataset.k + ' ✓';
+  rerenderSection('habilidades');
+  toast(`"${btn.dataset.k}" agregada a Habilidades ✓`);
+});
+
+/* ---------- Autoguardado en el navegador ----------
+   Cada cambio se guarda en localStorage: si recargás o se cierra la pestaña,
+   al volver se recupera (con un aviso arriba para descartarlo). "Guardar"
+   sigue siendo el backup en archivo; data.json no se toca nunca. */
+const DRAFT_KEY = 'cv-editor-borrador';
+let draftTimer = null, draftFailed = false, draftBase = '', pristineJson = '';
+function hashStr(str){
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return String(h >>> 0);
+}
+function scheduleDraft(){
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 400);
+}
+function saveDraft(){
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  try {
+    const json = JSON.stringify(cv);
+    if (json === pristineJson) localStorage.removeItem(DRAFT_KEY);  // igual a data.json: nada que recuperar
+    else localStorage.setItem(DRAFT_KEY, JSON.stringify({base: draftBase, savedAt: Date.now(), cv}));
+    draftFailed = false;
+  } catch (e) {
+    if (!draftFailed) toast('No se pudo autoguardar en el navegador. Usá "Guardar" para no perder cambios.', 6000);
+    draftFailed = true;
+  }
+}
+function restoreDraft(){
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { /* borrador corrupto */ }
+  if (!draft || !draft.cv || typeof draft.cv !== 'object' || Array.isArray(draft.cv)) return;
+  replaceCv(draft.cv);
+  if (JSON.stringify(cv) === pristineJson) return;
+  draftBase = draft.base || '';
+  const when = draft.savedAt ? new Date(draft.savedAt).toLocaleString('es-AR', {dateStyle: 'short', timeStyle: 'short'}) : '';
+  document.getElementById('draftBannerText').textContent =
+    `Recuperé los cambios sin guardar que tenías en este navegador${when ? ' (' + when + ')' : ''}.` +
+    (draftBase !== hashStr(pristineJson) ? ' Ojo: data.json cambió desde entonces.' : '');
+  document.getElementById('draftBanner').classList.add('show');
+}
+document.getElementById('draftCloseBtn').addEventListener('click', () => {
+  document.getElementById('draftBanner').classList.remove('show');
+});
+document.getElementById('draftDiscardBtn').addEventListener('click', () => {
+  if (!confirm('¿Descartar los cambios recuperados y volver a lo que tiene data.json?')) return;
+  replaceCv(JSON.parse(pristineJson));
+  draftBase = hashStr(pristineJson);
+  localStorage.removeItem(DRAFT_KEY);
+  document.getElementById('draftBanner').classList.remove('show');
+  renderEverything();
+});
+window.addEventListener('beforeunload', e => {
+  if (draftTimer) saveDraft();  // un cambio de hace <400ms todavía no se había guardado
+  if (draftFailed) { e.preventDefault(); e.returnValue = ''; }
+});
+
 /* ---------- Pestañas del panel de edición ---------- */
 function activateTab(name){
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.tab === name));
   document.getElementById('editorPanel').scrollTop = 0;
+  if (name === 'traduccion') loadTranslations();
 }
 document.getElementById('tabBar').addEventListener('click', function(e){
   const btn = e.target.closest('.tab-btn');
@@ -898,6 +1399,10 @@ document.getElementById('tabBar').addEventListener('click', function(e){
 });
 
 /* ---------- Init ---------- */
+normalizeCv();
+pristineJson = JSON.stringify(cv);  // data.json tal como vino del servidor
+draftBase = hashStr(pristineJson);
+restoreDraft();
 document.body.classList.add('view-editor');  // en mobile arranca mostrando el editor
 activateTab('perfil');
 renderEverything();

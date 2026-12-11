@@ -9,6 +9,8 @@ data.json.bak
 Dockerfile
 docker-compose.yml
 .dockerignore
-cv-editor.html
 .translate_cache.json
 .translate_cache.*.tmp
+_export_*.pdf
+CV-generado*.md
+CV-generado*.txt

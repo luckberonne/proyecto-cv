@@ -3,9 +3,9 @@ services:
     build: .
     ports:
       - "5000:5000"
-    # Persisten tus datos y tu foto FUERA del contenedor: al editar y Guardar,
-    # se escriben en estos archivos del host y sobreviven a un rebuild/restart.
-    # (data.json ya existe en la carpeta; assets/ tiene tu foto.)
+    # Tus datos y tu foto se leen del host: si los cambiás (o hacés git pull)
+    # el contenedor usa la versión nueva sin rebuild. La web nunca los escribe
+    # (lo editado queda en el navegador y en los archivos que baja "Guardar").
     volumes:
       - ./data.json:/app/data.json
       - ./assets:/app/assets

@@ -13,6 +13,7 @@ Uso: python app.py   ->  abrí http://localhost:5000
 """
 import base64
 import hmac
+import io
 import os
 import uuid
 
@@ -49,6 +50,7 @@ def _apply_lang(data, lang):
     """Traduce data si lang=='en'. Devuelve (data, faltantes, None) o
     (None, None, (respuesta_json, status)). `faltantes` = cuántos textos
     quedaron en español porque ningún proveedor los tradujo."""
+    data = g.apply_version(data)  # la versión activa del CV (ver generar_cv.apply_version)
     if lang != "en":
         return data, 0, None
     failed = []
@@ -56,6 +58,10 @@ def _apply_lang(data, lang):
         return g.translate_data(data, failed), len(failed), None
     except g.TranslateError as e:
         return None, None, (jsonify(error=f"No se pudo traducir: {e}. Probá de nuevo en unos minutos."), 502)
+
+
+def _labels(lang):
+    return g.LABELS.get(lang, g.LABELS["es"])
 
 
 def _mark_untranslated(response, missing):
@@ -84,7 +90,7 @@ def preview():
     data, missing, err = _apply_lang(payload["data"], lang)
     if err:
         return err
-    html = g.build_html(data, g.LABELS.get(lang, g.LABELS["es"]))
+    html = g.build_html(data, _labels(lang))
     return _mark_untranslated(app.make_response(html), missing)
 
 
@@ -103,8 +109,8 @@ def preview_pages():
     tmp_name = f"_previewpages_{uuid.uuid4().hex}.pdf"
     tmp_path = os.path.join(g.BASE_DIR, tmp_name)
     try:
-        import fitz
-        g.make_pdf(data, g.LABELS.get(lang, g.LABELS["es"]), tmp_name)
+        import pymupdf as fitz
+        g.make_pdf(data, _labels(lang), tmp_name)
         doc = fitz.open(tmp_path)
         pages = [base64.b64encode(page.get_pixmap(dpi=150).tobytes("png")).decode() for page in doc]
         doc.close()
@@ -134,13 +140,68 @@ def export():
 
     # Archivo en disco: nombre fijo (gitignored). Lo que ve el usuario al
     # descargar es download_name, armado desde su nombre (LucasBeronne-CV.pdf).
-    filename = f"CV-generado{'-en' if lang == 'en' else ''}.pdf"
-    download = g.export_filename(payload["data"].get("nombre", ""), lang)
+    # Nombre temporal único (como en preview-pages): con 2 workers de gunicorn,
+    # dos exportaciones a la vez no se pisan el archivo.
+    tmp_name = f"_export_{uuid.uuid4().hex}.pdf"
+    download = g.export_filename(payload["data"].get("nombre", ""), lang, data.get("version_activa", ""))
     try:
-        path = g.make_pdf(data, g.LABELS[lang], filename)
+        path = g.make_pdf(data, _labels(lang), tmp_name)
+        with open(path, "rb") as f:
+            pdf = io.BytesIO(f.read())
     except RuntimeError as e:
         return jsonify(error=str(e)), 500
-    return _mark_untranslated(send_file(path, as_attachment=True, download_name=download), missing)
+    finally:
+        try:
+            os.remove(os.path.join(g.BASE_DIR, tmp_name))
+        except OSError:
+            pass
+    return _mark_untranslated(send_file(pdf, mimetype="application/pdf", as_attachment=True,
+                                        download_name=download), missing)
+
+
+@app.post("/api/export-text")
+def export_text():
+    """El CV como texto plano (fmt=txt) o Markdown (fmt=md): para pegar en
+    LinkedIn o en formularios de postulación que no aceptan PDF."""
+    payload = request.get_json()
+    lang = payload.get("lang", "es")
+    fmt = "md" if payload.get("fmt") == "md" else "txt"
+    data, missing, err = _apply_lang(payload["data"], lang)
+    if err:
+        return err
+    text = g.build_text(data, _labels(lang), fmt)
+    download = g.export_filename(payload["data"].get("nombre", ""), lang,
+                                 data.get("version_activa", "")).replace(".pdf", f".{fmt}")
+    res = app.response_class(text, mimetype="text/markdown" if fmt == "md" else "text/plain")
+    res.headers["Content-Disposition"] = f'attachment; filename="{download}"'
+    return _mark_untranslated(res, missing)
+
+
+@app.post("/api/translations")
+def translations():
+    """Tabla de la pestaña Traducción: cada texto con su traducción automática
+    y la manual. No falla si los traductores no responden (auto=null + error),
+    para poder traducir a mano igual."""
+    data = request.get_json()["data"]
+    items, error = g.translation_table(data)
+    return jsonify(items=items, error=error, sin_uso=g.unused_translations(data))
+
+
+@app.post("/api/match")
+def match():
+    """Compara el CV con un aviso de trabajo pegado (ver keyword_match). Si el
+    aviso parece estar en inglés y la traducción anda, compara también contra
+    el CV traducido (así "microservices" matchea "Microservicios" y también
+    frases que no están en el vocabulario)."""
+    payload = request.get_json()
+    data, aviso = payload["data"], payload.get("aviso", "")
+    translated = None
+    if g.looks_english(aviso):
+        try:
+            translated = g.translate_data(data)
+        except g.TranslateError:
+            pass
+    return jsonify(g.keyword_match(data, aviso, translated))
 
 
 if __name__ == "__main__":

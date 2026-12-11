@@ -41,9 +41,8 @@ DATA = {
     "foto_tamano": "normal",  # "pequena" (48px) | "normal" (64px, default) | "grande" (88px)
     "foto": "",  # ruta a tu foto, ej "assets/foto.jpg" (dejar "" para no mostrar foto)
     # Este DATA es solo el seed que se usa si NO existe data.json (ver load_data()
-    # más abajo) -- data.json está en .gitignore, así que tus datos reales de
-    # contacto viven ahí (o los cargás una vez desde la interfaz web) y nunca
-    # quedan en el código fuente versionado.
+    # más abajo). Tus datos reales viven en data.json (versionado en el repo);
+    # los de contacto quedan vacíos acá para no duplicarlos en el código.
     "contacto": {
         "telefono": "",
         "email": "",
@@ -151,10 +150,21 @@ DATA = {
     ],
 
     "cursos": [
-        {"titulo": "INGLÉS - INTERMEDIATE", "institucion": "AACI Asociación de Cultura Inglesa B2"},
         {"titulo": "DevOps, integración y agilidad continua", "institucion": "U.T.N. - Centro e-learning"},
         {"titulo": "Ciberseguridad", "institucion": "I.T.B.A. - Instituto Tecnológico"},
     ],
+
+    "idiomas": [
+        {"idioma": "Inglés", "nivel": "Intermedio (B2)", "institucion": "AACI Asociación de Cultura Inglesa"},
+    ],
+
+    # Traducciones al inglés escritas a mano (texto en español -> en inglés);
+    # mandan sobre la traducción automática. Se editan en la pestaña "Traducción".
+    "traducciones": {},
+
+    # Variantes del CV (ver apply_version): {"Backend": {"rol": ..., "sobre_mi": ..., "habilidades": [...]}}
+    "versiones": {},
+    "version_activa": "",
 }
 
 # ============================================================
@@ -488,11 +498,14 @@ def save_data(data):
 
 
 # Títulos de sección por idioma (el resto del contenido vive en DATA).
+# "lang" va al <html lang> del PDF y "doc" al título del documento.
 LABELS = {
     "es": {"web": "Web", "habilidades": "Habilidades", "educacion": "Educación",
-           "cursos": "Cursos", "sobre_mi": "Sobre mí", "experiencia": "Experiencia"},
+           "cursos": "Cursos", "idiomas": "Idiomas", "sobre_mi": "Sobre mí",
+           "experiencia": "Experiencia", "lang": "es", "doc": "CV"},
     "en": {"web": "Web", "habilidades": "Skills", "educacion": "Education",
-           "cursos": "Courses", "sobre_mi": "About me", "experiencia": "Experience"},
+           "cursos": "Courses", "idiomas": "Languages", "sobre_mi": "About me",
+           "experiencia": "Experience", "lang": "en", "doc": "Resume"},
 }
 
 
@@ -510,7 +523,7 @@ _SKILLS_GAP_PX = 5
 
 def _tag_width_px(text):
     try:
-        import fitz  # PyMuPDF: métrica real de Helvetica (compatible con Arial/Liberation Sans)
+        import pymupdf as fitz  # PyMuPDF: métrica real de Helvetica (compatible con Arial/Liberation Sans)
         text_w_pt = fitz.get_text_length(text, fontname="helv", fontsize=8.35)
         return text_w_pt * 96 / 72 + _SKILL_TAG_PAD_PX
     except ImportError:
@@ -655,8 +668,21 @@ def _translate_mymemory(text):
         # Conservar el espacio/salto que rodeaba al trozo (MyMemory lo recorta).
         lead = chunk[:len(chunk) - len(chunk.lstrip())]
         trail = chunk[len(chunk.rstrip()):]
-        out.append(lead + res["responseData"]["translatedText"] + trail)
+        out.append(lead + _mymemory_best(res) + trail)
     return "".join(out)
+
+
+def _mymemory_best(res):
+    """La "mejor" respuesta de MyMemory a veces es un parecido de su memoria
+    de traducciones humanas que no es lo mismo ("Intermedio (B2)" -> "DELF - B2").
+    Se usa la de memoria solo si es exacta; si no, la traducción automática."""
+    matches = res.get("matches") or []
+    exact = [m for m in matches if m.get("created-by") != "MT!" and float(m.get("match") or 0) >= 0.99]
+    machine = [m for m in matches if m.get("created-by") == "MT!"]
+    for m in exact + machine:
+        if (m.get("translation") or "").strip():
+            return m["translation"]
+    return res["responseData"]["translatedText"]
 
 
 def _translate_providers():
@@ -724,69 +750,103 @@ def _save_translate_cache():
         print(f"[generar_cv] no se pudo guardar el caché de traducción: {err}")
 
 
-def translate_data(data, failed=None):
-    """Traduce DATA es->en (requiere internet; ver la cadena de proveedores arriba).
-    Deja intactos: nombre, empresas/instituciones, skills (términos técnicos),
-    URLs, email y teléfono.
+def translatable_texts(data):
+    """[(sección, texto)] de lo que se traduce al inglés, en el orden en que
+    aparece en el CV y sin repetidos. Quedan afuera a propósito: nombre,
+    empresas/instituciones, skills (términos técnicos), URLs, email y teléfono."""
+    out, seen = [], set()
 
-    Las traducciones se guardan en .translate_cache.json: un texto ya traducido
-    no vuelve a pedirse nunca (ni al reiniciar), solo lo que editaste.
-    Si se pasa una lista en `failed`, se le agregan los textos que quedaron en
-    español. Si no se pudo traducir NINGUNO de los pendientes, levanta
-    TranslateError (así la web avisa en vez de mostrar el CV en español)."""
-    from concurrent.futures import ThreadPoolExecutor
-    import copy
+    def add(section, text):
+        if isinstance(text, str) and text.strip() and text not in seen:
+            seen.add(text)
+            out.append((section, text))
 
-    d = copy.deepcopy(data)
-
-    texts = set()
-
-    def collect(text):
-        if text and text.strip():
-            texts.add(text)
-
-    contacto = d.get("contacto") or {}
-    collect(d.get("rol", ""))
-    collect(d.get("sobre_mi", ""))
-    collect(contacto.get("ubicacion", ""))
-    for e in d.get("experiencia", []):
-        collect(e.get("titulo", ""))
-        collect(e.get("lugar", ""))
+    add("Perfil", data.get("rol", ""))
+    add("Perfil", (data.get("contacto") or {}).get("ubicacion", ""))
+    add("Sobre mí", data.get("sobre_mi", ""))
+    for e in data.get("experiencia", []):
+        add("Experiencia", e.get("titulo", ""))
+        add("Experiencia", e.get("lugar", ""))
         for b in e.get("bullets", []):
-            collect(b)
-    for e in d.get("educacion", []):
-        collect(e.get("titulo", ""))
-        collect(e.get("lugar", ""))
-    for c in d.get("cursos", []):
-        collect(c.get("titulo", ""))
+            add("Experiencia", b)
+    for e in data.get("educacion", []):
+        add("Educación", e.get("titulo", ""))
+        add("Educación", e.get("lugar", ""))
+    for c in data.get("cursos", []):
+        add("Cursos", c.get("titulo", ""))
+    for i in data.get("idiomas", []):
+        add("Idiomas", i.get("idioma", ""))
+        add("Idiomas", i.get("nivel", ""))
+    return out
+
+
+def _manual_translations(data):
+    """Traducciones escritas a mano en la web (data["traducciones"], texto_es ->
+    texto_en). Mandan sobre las automáticas; una vacía no cuenta."""
+    return {es: en for es, en in (data.get("traducciones") or {}).items()
+            if isinstance(en, str) and en.strip()}
+
+
+def _translate_pending(texts):
+    """Traduce y guarda en caché los textos que todavía no estén en caché.
+    Devuelve (los_que_fallaron, último_error)."""
+    from concurrent.futures import ThreadPoolExecutor
 
     with _translate_lock:
         cache = _load_translate_cache()
-        pending = sorted(text for text in texts if text not in cache)
-    if pending:
-        # En paralelo (4 a la vez): en serie, ~40 textos tardaban 20+ segundos.
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(_translate_text, pending))
-        ok = {text: res for text, (res, _) in zip(pending, results) if res is not None}
-        missing = [text for text, (res, _) in zip(pending, results) if res is None]
-        if ok:
-            with _translate_lock:
-                cache.update(ok)
-                _save_translate_cache()
-        if missing and not ok:
-            last_err = next(err for _, err in results if err)
-            raise TranslateError(f"ningún proveedor respondió ({last_err})")
-        if missing:
-            print(f"[generar_cv] {len(missing)} texto(s) quedaron en español")
-            if failed is not None:
-                failed.extend(missing)
+        pending = sorted({text for text in texts if text not in cache})
+    if not pending:
+        return [], None
+    # En paralelo (4 a la vez): en serie, ~40 textos tardaban 20+ segundos.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(_translate_text, pending))
+    ok = {text: res for text, (res, _) in zip(pending, results) if res is not None}
+    missing = [text for text, (res, _) in zip(pending, results) if res is None]
+    if ok:
+        with _translate_lock:
+            cache.update(ok)
+            _save_translate_cache()
+    last_err = next((err for _, err in results if err), None)
+    if missing:
+        print(f"[generar_cv] {len(missing)} texto(s) sin traducción automática ({last_err})")
+    return missing, last_err
+
+
+def translate_data(data, failed=None):
+    """Traduce el CV es->en (requiere internet; ver la cadena de proveedores arriba).
+
+    Orden de prioridad por texto: la traducción manual (data["traducciones"],
+    se edita en la pestaña "Traducción" de la web), después el caché en disco
+    (.translate_cache.json: un texto ya traducido no vuelve a pedirse, ni al
+    reiniciar) y por último los proveedores.
+    Si se pasa una lista en `failed`, se le agregan los textos que quedaron en
+    español. Si quedaron TODOS en español levanta TranslateError (así la web
+    avisa en vez de mostrar un "Resume" sin traducir)."""
+    import copy
+
+    d = copy.deepcopy(apply_version(data))
+    manual = _manual_translations(d)
+    texts = [text for _, text in translatable_texts(d)]
+    missing, last_err = _translate_pending([text for text in texts if text not in manual])
+    if missing and len(missing) == len(texts):
+        raise TranslateError(f"ningún proveedor respondió ({last_err})")
+    if failed is not None:
+        failed.extend(missing)
+    cache = _load_translate_cache()
 
     def t(text):
-        if not text or not text.strip():
+        if not isinstance(text, str) or not text.strip():
             return text
-        return cache.get(text, text)
+        return manual.get(text) or cache.get(text, text)
 
+    def fecha(text):
+        # Las fechas no pasan por el traductor (son "MM/AAAA"), pero sí la
+        # palabra de "hasta hoy": "11/2024 - Presente" -> "11/2024 - Present".
+        if not isinstance(text, str):
+            return text
+        return re.sub(r"\b(presente|actualidad|actual|hoy)\b", "Present", text, flags=re.IGNORECASE)
 
+    contacto = d.get("contacto") or {}
     for key in ("rol", "sobre_mi"):
         if key in d:
             d[key] = t(d[key])
@@ -796,11 +856,85 @@ def translate_data(data, failed=None):
         e["titulo"] = t(e.get("titulo", ""))
         e["lugar"] = t(e.get("lugar", ""))
         e["bullets"] = [t(b) for b in e.get("bullets", [])]
+        e["fecha"] = fecha(e.get("fecha", ""))
     for e in d.get("educacion", []):
         e["titulo"] = t(e.get("titulo", ""))
         e["lugar"] = t(e.get("lugar", ""))
+        e["fecha"] = fecha(e.get("fecha", ""))
     for c in d.get("cursos", []):
         c["titulo"] = t(c.get("titulo", ""))
+    for i in d.get("idiomas", []):
+        i["idioma"] = t(i.get("idioma", ""))
+        i["nivel"] = t(i.get("nivel", ""))
+    d.pop("traducciones", None)
+    return d
+
+
+def translation_table(data):
+    """Para la pestaña "Traducción": cada texto traducible con su traducción
+    automática y la manual (si hay). Si los proveedores no responden no falla:
+    devuelve auto=None y el error, así igual se puede traducir a mano."""
+    d = apply_version(data)
+    manual = _manual_translations(d)
+    entries = translatable_texts(d)
+    # También las que tienen traducción manual: así se ve la alternativa
+    # automática (y "volver a la automática" no deja el campo vacío).
+    missing, last_err = _translate_pending([text for _, text in entries])
+    cache = _load_translate_cache()
+    items = [{"seccion": section, "es": text, "auto": cache.get(text), "manual": manual.get(text, "")}
+             for section, text in entries]
+    # Solo es un problema si quedó algún texto sin ninguna de las dos.
+    return items, (last_err if any(t not in manual for t in missing) else None)
+
+
+def unused_translations(data):
+    """Traducciones manuales de textos que ya no aparecen en ninguna versión
+    del CV (se editó el texto en español): la web ofrece borrarlas."""
+    manual = data.get("traducciones") or {}
+    if not manual:
+        return []
+    used = set()
+    for version in ["", *(data.get("versiones") or {})]:
+        used.update(text for _, text in translatable_texts(apply_version(data, version)))
+    return [es for es in manual if es not in used]
+
+
+# ============================================================
+# VERSIONES -- variantes del mismo CV (ej. "Backend", "Full-stack") que
+# comparten experiencia/educación/cursos pero cambian rol, "Sobre mí" y
+# habilidades, y pueden ocultar ítems puntuales.
+#   data["versiones"] = {"Backend": {"rol": ..., "sobre_mi": ..., "habilidades": [...]}}
+#   data["version_activa"] = "Backend"   ("" = la principal)
+#   item["ocultar_en"] = ["Backend", ""]  (en qué versiones NO se muestra el ítem)
+# ============================================================
+_VERSIONED_FIELDS = ("rol", "sobre_mi", "habilidades", "habilidades_orden")
+_ITEM_SECTIONS = ("experiencia", "educacion", "cursos", "idiomas", "webs")
+
+
+def apply_version(data, version=None):
+    """El CV tal como se ve en `version` (por default, la activa): pisa los
+    campos propios de la versión y saca los ítems ocultos en ella. Devuelve
+    una copia; aplicarla dos veces no cambia nada."""
+    if data.get("_version_aplicada"):
+        return data
+    d = dict(data)  # copia superficial: solo se reemplazan claves, no se muta nada de adentro
+    versiones = d.pop("versiones", None) or {}
+    if version is None:
+        version = d.get("version_activa") or ""
+    if version not in versiones:
+        version = ""
+    if version:
+        for key in _VERSIONED_FIELDS:
+            if key in versiones[version]:
+                d[key] = versiones[version][key]
+    for section in _ITEM_SECTIONS:
+        items = d.get(section)
+        if isinstance(items, list):
+            d[section] = [{k: v for k, v in item.items() if k != "ocultar_en"}
+                          for item in items
+                          if isinstance(item, dict) and version not in (item.get("ocultar_en") or [])]
+    d["version_activa"] = version
+    d["_version_aplicada"] = True
     return d
 
 
@@ -833,7 +967,7 @@ def _whatsapp_link(phone):
     return f'<a href="https://wa.me/{digits}">{escape(phone)}</a>'
 
 
-def export_filename(nombre, lang="es"):
+def export_filename(nombre, lang="es", version=""):
     """Nombre del PDF descargado: PrimerNombrePrimerApellido-CV.pdf (es) o
     -Resume.pdf (en). Toma la 1ª y la última palabra del campo nombre e ignora
     lo del medio (segundos nombres/apellidos): "Lucas Ariel Beronne" -> LucasBeronne.
@@ -848,6 +982,10 @@ def export_filename(nombre, lang="es"):
         base = ""
     sufijo = "Resume" if lang == "en" else "CV"
     stem = f"{base}-{sufijo}" if base else sufijo
+    # Con una versión activa: LucasBeronne-CV-Backend.pdf (para no pisar el general).
+    version = re.sub(r"[^\w-]", "", (version or "").replace(" ", "-"))
+    if version:
+        stem += f"-{version}"
     return f"{stem}.pdf"
 
 
@@ -927,6 +1065,20 @@ def render_cursos(items):
     return "\n".join(html)
 
 
+def render_idiomas(items):
+    """Mismo formato que Cursos: el idioma resaltado y abajo nivel · institución."""
+    html = []
+    for i in items:
+        detalle = " · ".join(escape(x.strip()) for x in (i.get("nivel"), i.get("institucion")) if (x or "").strip())
+        html.append(f"""
+        <div class="curso-item">
+            <div class="curso-titulo">{escape(i.get('idioma', ''))}</div>
+            <div class="curso-inst">{detalle}</div>
+        </div>
+        """)
+    return "\n".join(html)
+
+
 def render_webs(items):
     html = []
     for w in items:
@@ -943,6 +1095,7 @@ def render_webs(items):
 
 def build_html(data, labels=None):
     labels = labels or LABELS["es"]
+    data = apply_version(data)
     foto_html = ""
     foto = data.get("foto") or ""
     if foto.startswith("data:") or (foto and os.path.exists(foto)):
@@ -992,6 +1145,15 @@ def build_html(data, labels=None):
             <div class="cursos-grid">{render_cursos(data['cursos'])}</div>
         </div>"""
 
+    idiomas = [i for i in data.get("idiomas", []) if (i.get("idioma") or "").strip()]
+    idiomas_block = ""
+    if idiomas:
+        idiomas_block = f"""
+        <div class="section">
+            <div class="section-title">{escape(labels.get('idiomas', 'Idiomas'))}</div>
+            <div class="cursos-grid">{render_idiomas(idiomas)}</div>
+        </div>"""
+
     sobre_mi_block = ""
     if (data.get("sobre_mi") or "").strip():
         sobre_mi_block = f"""
@@ -1008,11 +1170,11 @@ def build_html(data, labels=None):
             {render_experiencia(data['experiencia'])}
         </div>"""
 
-    side_blocks = web_block + habilidades_block + educacion_block + cursos_block
+    side_blocks = web_block + habilidades_block + educacion_block + idiomas_block + cursos_block
     main_blocks = sobre_mi_block + experiencia_block
 
     if layout == "una":
-        body_html = f'<div class="stack">{sobre_mi_block}{experiencia_block}{habilidades_block}{educacion_block}{cursos_block}{web_block}</div>'
+        body_html = f'<div class="stack">{sobre_mi_block}{experiencia_block}{habilidades_block}{educacion_block}{idiomas_block}{cursos_block}{web_block}</div>'
     elif sidebar_pos == "derecha":
         body_html = f"""
         <div class="columns">
@@ -1026,9 +1188,19 @@ def build_html(data, labels=None):
             <div class="col-main">{main_blocks}</div>
         </div>"""
 
+    # Metadatos del PDF (WeasyPrint y Chrome los toman de acá): título, autor,
+    # descripción y palabras clave. Algunos ATS los leen, y el visor de PDF
+    # muestra el título en vez de "CV-generado.pdf".
+    nombre = (data.get("nombre") or "").strip()
+    doc_title = f"{nombre} - {labels.get('doc', 'CV')}" if nombre else labels.get("doc", "CV")
+    meta = (f'<title>{escape(doc_title)}</title>'
+            f'<meta name="author" content="{escape(nombre, quote=True)}">'
+            f'<meta name="description" content="{escape(data.get("rol") or "", quote=True)}">'
+            f'<meta name="keywords" content="{escape(", ".join(data.get("habilidades") or []), quote=True)}">')
+
     return f"""
-    <html>
-    <head><meta charset="utf-8"><style>{css}</style></head>
+    <html lang="{escape(labels.get('lang', 'es'), quote=True)}">
+    <head><meta charset="utf-8">{meta}<style>{css}</style></head>
     <body>
         <div class="header">
             <div class="header-left">
@@ -1042,6 +1214,216 @@ def build_html(data, labels=None):
     </body>
     </html>
     """
+
+
+# ============================================================
+# EXPORTAR COMO TEXTO -- para pegar en LinkedIn o en formularios de
+# postulación que no aceptan PDF. "txt" = texto plano, "md" = Markdown.
+# ============================================================
+
+def _link_parts(text):
+    """(texto, url) de un campo que acepta URL o "[texto](url)"; url=None si no es link."""
+    text = (text or "").strip()
+    m = _MD_LINK_RE.match(text)
+    if m:
+        return m.group(1), m.group(2)
+    if text.startswith(("http://", "https://")):
+        return text, text
+    return text, None
+
+
+def build_text(data, labels=None, fmt="txt"):
+    labels = labels or LABELS["es"]
+    data = apply_version(data)
+    md = fmt == "md"
+    out = []
+
+    def link(text):
+        label, url = _link_parts(text)
+        if not url:
+            return label
+        if label == url:
+            return url
+        return f"[{label}]({url})" if md else f"{label} ({url})"
+
+    def heading(title):
+        out.append("")
+        out.append(f"## {title}" if md else title.upper())
+        out.append("")
+
+    def joined(*parts, sep=" | "):
+        return sep.join(p.strip() for p in parts if (p or "").strip())
+
+    nombre = (data.get("nombre") or "").strip()
+    out.append(f"# {nombre}" if md else nombre.upper())
+    if (data.get("rol") or "").strip():
+        out.append(f"**{data['rol'].strip()}**" if md else data["rol"].strip())
+    c = data.get("contacto") or {}
+    contacto = joined(c.get("telefono"), c.get("email"), link(c.get("linkedin")), link(c.get("web")), c.get("ubicacion"))
+    if contacto:
+        out.append("")
+        out.append(contacto)
+
+    if (data.get("sobre_mi") or "").strip():
+        heading(labels["sobre_mi"])
+        out.append(data["sobre_mi"].strip())
+
+    if data.get("experiencia"):
+        heading(labels["experiencia"])
+        for e in data["experiencia"]:
+            titulo = joined(e.get("titulo"), e.get("empresa"), sep=" — ")
+            out.append(f"### {titulo}" if md else titulo)
+            meta = joined(e.get("fecha"), e.get("lugar"))
+            if meta:
+                out.append(f"*{meta}*" if md else meta)
+            if md and e.get("bullets"):
+                out.append("")
+            out.extend(f"- {b.strip()}" for b in e.get("bullets", []) if b.strip())
+            out.append("")
+        out.pop()
+
+    if data.get("educacion"):
+        heading(labels["educacion"])
+        for e in data["educacion"]:
+            titulo = joined(e.get("titulo"), e.get("institucion"), sep=" — ")
+            out.append(f"### {titulo}" if md else titulo)
+            meta = joined(e.get("fecha"), e.get("lugar"))
+            if meta:
+                out.append(f"*{meta}*" if md else meta)
+            out.append("")
+        out.pop()
+
+    idiomas = [i for i in data.get("idiomas", []) if (i.get("idioma") or "").strip()]
+    if idiomas:
+        heading(labels.get("idiomas", "Idiomas"))
+        out.extend(f"- {joined(i.get('idioma'), i.get('nivel'), i.get('institucion'), sep=' — ')}" for i in idiomas)
+
+    if data.get("cursos"):
+        heading(labels["cursos"])
+        out.extend(f"- {joined(c.get('titulo'), c.get('institucion'), sep=' — ')}" for c in data["cursos"])
+
+    if data.get("habilidades"):
+        heading(labels["habilidades"])
+        out.append(", ".join(s.strip() for s in data["habilidades"] if s.strip()))
+
+    webs = [w for w in data.get("webs", []) if (w.get("url") or "").strip()]
+    if webs:
+        heading(labels["web"])
+        for w in webs:
+            label, url = (w.get("label") or "").strip(), w["url"].strip()
+            if md:
+                out.append(f"- [{label or url}]({url})")
+            else:
+                out.append(f"- {label}: {url}" if label else f"- {url}")
+
+    return "\n".join(out).strip() + "\n"
+
+
+# ============================================================
+# COMPARAR CON UN AVISO DE TRABAJO -- qué palabras clave del aviso aparecen
+# en el CV y cuáles no (lo que suelen filtrar los ATS). Sin IA ni red: un
+# vocabulario de términos técnicos con sinónimos ES/EN, más las palabras que
+# más se repiten en el aviso.
+# ============================================================
+
+# "Nombre a mostrar|sinónimo|sinónimo..." -- los sinónimos se comparan
+# normalizados (minúsculas, sin tildes, puntuación -> espacio).
+_KEYWORDS = """
+Python|Java|JavaScript|TypeScript|Node.js|nodejs|node js
+React|reactjs|react js|Angular|angularjs|Vue|vuejs|vue js|Next.js|nextjs|next js|Svelte
+.NET|dotnet|net core|net framework|ASP.NET|asp net|C#|csharp|C++|PHP|Laravel|Ruby|Rails|Golang|Kotlin|Swift|Scala|Rust
+Django|Flask|FastAPI|Spring|spring boot|Express.js|expressjs|NestJS|nest js|Blazor|WPF|Entity Framework|entity framework core
+HTML|html5|CSS|css3|Sass|scss|Tailwind|tailwindcss|Bootstrap|Redux|RxJS|jQuery|Vite|Webpack
+SQL|SQL Server|mssql|sqlserver|PostgreSQL|postgres|MySQL|MariaDB|Oracle|PL/SQL|plsql|T-SQL|tsql|SQLite|NoSQL|MongoDB|mongo|Redis|DynamoDB|Cassandra|Elasticsearch|elastic search
+Stored procedures|stored procedure|procedimientos almacenados
+Docker|contenedores|containers|Kubernetes|k8s|Helm|OpenShift|Terraform|Ansible
+AWS|amazon web services|Azure|Microsoft Azure|GCP|google cloud|Firebase|Heroku|Vercel|Serverless|lambda
+Git|GitHub|GitLab|Bitbucket|Jenkins|GitHub Actions|Azure DevOps|CI/CD|ci cd|integracion continua|continuous integration|DevOps
+Kafka|RabbitMQ|SQS|SNS|Microservicios|microservices|microservicio|microservice
+API REST|rest api|rest apis|apis rest|restful|GraphQL|gRPC|SOAP|WebSockets|websocket|OAuth|oauth2|JWT|Swagger|OpenAPI
+Testing|unit testing|pruebas unitarias|tests unitarios|unit tests|TDD|BDD|Jest|Jasmine|Karma|JUnit|xUnit|NUnit|pytest|Selenium|Cypress|Playwright|QA
+Scrum|Agile|agil|agiles|metodologias agiles|Kanban|Jira|Confluence|Trello|Miro
+SonarQube|sonar|Kibana|Grafana|Prometheus|Datadog|New Relic|Splunk|ELK
+Linux|Bash|PowerShell|Windows Server|Nginx
+Machine Learning|aprendizaje automatico|Inteligencia artificial|ia|ai|artificial intelligence|ia generativa|generative ai|genai|LLM|llms|OpenAI|Copilot|Prompt engineering
+Power BI|powerbi|Excel|Tableau|ETL|Data Warehouse|Spark|Airflow|Pandas
+Figma|UX|UI|Arquitectura de software|software architecture|Clean Architecture|arquitectura limpia|DDD|SOLID|patrones de diseno|design patterns
+Inglés|ingles|english|Portugués|portugues|portuguese
+Banca|banking|bancario|fintech|Comercio exterior|foreign trade|comex|B2B|Mobile|Android|iOS|React Native|Flutter
+"""
+
+
+def _norm(text):
+    import unicodedata
+    text = unicodedata.normalize("NFKD", (text or "").lower())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return " " + re.sub(r"[^a-z0-9+#]+", " ", text).strip() + " "
+
+
+def _keyword_groups():
+    """[(nombre, [sinónimos normalizados])]. Cada línea de _KEYWORDS tiene
+    varios grupos: un nombre "con mayúscula o símbolo" abre grupo nuevo y lo
+    que sigue en minúscula son sus sinónimos."""
+    groups = []
+    for line in _KEYWORDS.strip().splitlines():
+        for token in line.split("|"):
+            token = token.strip()
+            if not token:
+                continue
+            if token[0].isupper() or not token[0].isalpha() or not groups:
+                groups.append((token, [_norm(token)]))
+            else:
+                groups[-1][1].append(_norm(token))
+    return groups
+
+
+_STOPWORDS = set("""
+a al algo algun alguna algunos ante antes aqui asi aun bajo bien cada como con contra cual cuales cuando de del desde donde dos durante e el ella ellos en entre era es esa ese eso esta estas este esto estos fue ha hay hasta la las le les lo los mas me mi mismo muy mucho nada ni no nos nuestra nuestro nuestros nuestras o otra otro otros para pero poco por porque que quien se ser si sin sobre son su sus tambien tan te tener tiene tienen todo todos tu tus un una uno unos unas y ya
+about above after again all also am an and any are as at be been being both but by can could did do does doing for from further had has have having he her here hers him his how if in into is it its itself just me more most my no nor not of off on once only or other our out over own same she should so some such than that the their them then there these they this those through to too under until up very was we were what when where which while who whom why will with would you your yours
+experiencia experience anos years ano year conocimiento conocimientos knowledge buscamos busca looking seeking equipo team equipos teams trabajo work working trabajar empresa company companies requisitos requirements requisito requirement deseable deseables nice plus valorable responsabilidades responsibilities tareas funciones rol role puesto position oferta ofrecemos offer beneficios benefits remoto remote hibrido hybrid modalidad posicion candidato candidata candidate perfil profile manejo uso using use strong solid fuerte buen buena good excellent excelente minimo minimum least nivel level etc dia days clientes cliente client clients proyecto proyectos project projects desarrollo development desarrollar develop desarrollador desarrolladora developer developers persona personas people sera seran will join unite sumate parte part nuevo nuevos nuevas new
+""".split())
+
+
+_EN_HINTS = set("the and with of to for you we our are is in on will your have be as".split())
+_ES_HINTS = set("el la los las de del con para que y en un una por es somos se al tu".split())
+
+
+def looks_english(text):
+    words = _norm(text).split()
+    return sum(w in _EN_HINTS for w in words) > sum(w in _ES_HINTS for w in words)
+
+
+def keyword_match(data, posting, lang_data=None):
+    """Compara el aviso contra el CV. Devuelve un dict con los términos
+    técnicos del aviso que el CV tiene (`encontradas`) y los que no
+    (`faltantes`), un puntaje 0-100, y las palabras que más se repiten en el
+    aviso fuera del vocabulario (`otras`, con si están o no en el CV).
+    `lang_data` (opcional): el CV ya traducido, para matchear avisos en inglés."""
+    cv_text = _norm(build_text(data))
+    if lang_data is not None:
+        cv_text += _norm(build_text(lang_data))
+    posting_n = _norm(posting)
+
+    encontradas, faltantes, covered = [], [], set()
+    for name, aliases in _keyword_groups():
+        if any(a in posting_n for a in aliases):
+            (encontradas if any(a in cv_text for a in aliases) else faltantes).append(name)
+            for a in aliases:
+                covered.update(a.split())
+
+    from collections import Counter
+    words = [w for w in posting_n.split()
+             if len(w) >= 4 and not w.isdigit() and w not in _STOPWORDS and w not in covered]
+    otras = [{"palabra": w, "en_cv": f" {w} " in cv_text}
+             for w, n in Counter(words).most_common(12) if n >= 2]
+
+    total = len(encontradas) + len(faltantes)
+    return {
+        "encontradas": encontradas,
+        "faltantes": faltantes,
+        "puntaje": round(100 * len(encontradas) / total) if total else None,
+        "otras": otras,
+    }
 
 
 # ponytail: WeasyPrint necesita GTK nativo en Windows (instalación pesada).
@@ -1073,7 +1455,7 @@ def _strip_print_chrome(pdf_path):
     de los 18mm de @page que el propio CV ya deja vacíos, así que no recorta
     contenido real. Requiere pymupdf; si no está, el header queda (no rompe)."""
     try:
-        import fitz
+        import pymupdf as fitz
     except ImportError:
         return
     band_pt = 10 * 72 / 25.4  # 10mm en puntos, dentro del margen de @page (18mm)
@@ -1082,6 +1464,30 @@ def _strip_print_chrome(pdf_path):
         w, h = page.rect.width, page.rect.height
         page.draw_rect(fitz.Rect(0, 0, w, band_pt), color=None, fill=(1, 1, 1), overlay=True)
         page.draw_rect(fitz.Rect(0, h - band_pt, w, h), color=None, fill=(1, 1, 1), overlay=True)
+    tmp_path = pdf_path + ".tmp"
+    doc.save(tmp_path)
+    doc.close()
+    os.replace(tmp_path, pdf_path)
+
+
+def _set_pdf_metadata(pdf_path, data, labels):
+    """Chrome solo toma el <title> como metadato; autor, asunto y palabras
+    clave se escriben acá con pymupdf (WeasyPrint ya los toma de los <meta>)."""
+    try:
+        import pymupdf
+    except ImportError:
+        return
+    data = apply_version(data)
+    nombre = (data.get("nombre") or "").strip()
+    doc = pymupdf.open(pdf_path)
+    meta = dict(doc.metadata or {})
+    meta.update({
+        "author": nombre,
+        "subject": data.get("rol") or "",
+        "keywords": ", ".join(data.get("habilidades") or []),
+        "title": f"{nombre} - {labels.get('doc', 'CV')}" if nombre else labels.get("doc", "CV"),
+    })
+    doc.set_metadata(meta)
     tmp_path = pdf_path + ".tmp"
     doc.save(tmp_path)
     doc.close()
@@ -1124,6 +1530,7 @@ def make_pdf(data, labels, filename):
         HTML(string=html_content, base_url=BASE_DIR).write_pdf(output_path)
     except (ImportError, OSError):
         _pdf_via_browser(html_content, output_path)
+        _set_pdf_metadata(output_path, data, labels)
     print(f"PDF generado: {output_path}")
     return output_path
 
@@ -1163,11 +1570,62 @@ def _selfcheck():
     assert export_filename("", "es") == "CV.pdf"
     assert export_filename("", "en") == "Resume.pdf"
 
+    assert export_filename("Lucas Beronne", "es", "Back End") == "LucasBeronne-CV-Back-End.pdf"
+
+    # Versiones: campos propios + ítems ocultos; aplicar dos veces no cambia nada.
+    con_versiones = {
+        "rol": "General", "habilidades": ["A"],
+        "experiencia": [{"titulo": "X", "bullets": []}, {"titulo": "Y", "bullets": [], "ocultar_en": ["Backend"]}],
+        "versiones": {"Backend": {"rol": "Backend dev", "habilidades": ["B"]}},
+        "version_activa": "Backend",
+    }
+    v = apply_version(con_versiones)
+    assert v["rol"] == "Backend dev" and v["habilidades"] == ["B"]
+    assert [e["titulo"] for e in v["experiencia"]] == ["X"] and "versiones" not in v
+    assert apply_version(v) is v
+    principal = apply_version(con_versiones, "")
+    assert principal["rol"] == "General" and len(principal["experiencia"]) == 2
+    assert "ocultar_en" not in principal["experiencia"][1]
+    assert con_versiones["experiencia"][1]["ocultar_en"] == ["Backend"]  # no muta el original
+    assert apply_version(dict(con_versiones, version_activa="Borrada"))["rol"] == "General"
+    assert "Backend dev" in build_html(con_versiones) and ">Y<" not in build_html(con_versiones)
+
+    # Idiomas + metadatos del PDF.
+    con_idioma = dict(minimo, nombre="Ana Paz", rol="Dev", habilidades=["Go"],
+                      idiomas=[{"idioma": "Inglés", "nivel": "B2"}])
+    html = build_html(con_idioma, LABELS["en"])
+    assert "Languages" in html and "Inglés" in html and '<html lang="en">' in html
+    assert "<title>Ana Paz - Resume</title>" in html and 'name="keywords" content="Go"' in html
+
+    # Exportar como texto.
+    txt = build_text(dict(con_idioma, contacto={"linkedin": "[mi perfil](https://x.com)"}), fmt="txt")
+    assert txt.startswith("ANA PAZ\nDev") and "mi perfil (https://x.com)" in txt and "- b" in txt
+    assert "| https://y.com" in build_text(dict(con_idioma, contacto={"email": "a", "web": "https://y.com"}), fmt="md")
+    md = build_text(dict(con_idioma, contacto={"linkedin": "[mi perfil](https://x.com)"}), fmt="md")
+    assert md.startswith("# Ana Paz") and "[mi perfil](https://x.com)" in md and "## Idiomas" in md
+
+    # Comparar con un aviso: sinónimos ES/EN y palabras repetidas.
+    cv_kw = {"habilidades": ["Node js", "SQL Server"], "sobre_mi": "Diseñé microservicios con IA.",
+             "experiencia": [], "educacion": [], "cursos": []}
+    res = keyword_match(cv_kw, "Buscamos dev con Node.js, microservices, AI, Docker y Docker Compose. "
+                               "Kubernetes deseable. Observabilidad y observabilidad.")
+    assert {"Node.js", "Microservicios", "Inteligencia artificial", "SQL"} - {"SQL"} <= set(res["encontradas"])
+    assert {"Docker", "Kubernetes"} <= set(res["faltantes"]) and res["puntaje"] == 60
+    assert {"palabra": "observabilidad", "en_cv": False} in res["otras"]
+    assert looks_english("We are looking for a developer with experience in the cloud")
+    assert not looks_english("Buscamos un desarrollador con experiencia en la nube")
+
     # Traducción sin red: cortes para MyMemory y la cadena de proveedores.
     largo = "Primera oración bastante larga. " * 20 + "\n\nSegundo párrafo."
     trozos = _split_for_limit(largo, _MYMEMORY_MAX_BYTES)
     assert "".join(trozos) == largo and all(len(t.encode()) <= _MYMEMORY_MAX_BYTES for t in trozos)
     assert _split_for_limit("corto", _MYMEMORY_MAX_BYTES) == ["corto"]
+    respuesta = {"responseData": {"translatedText": "DELF - B2"}, "matches": [
+        {"translation": "DELF - B2", "match": 0.93, "created-by": "MateCat"},
+        {"translation": "Intermediate (B2)", "match": 0.85, "created-by": "MT!"}]}
+    assert _mymemory_best(respuesta) == "Intermediate (B2)"
+    respuesta["matches"][0]["match"] = 1
+    assert _mymemory_best(respuesta) == "DELF - B2"  # exacta de memoria humana: se respeta
 
     global _translate_cache, _translate_providers
     real_providers, real_cache, real_save = _translate_providers, _translate_cache, _save_translate_cache
@@ -1179,6 +1637,16 @@ def _selfcheck():
         globals()["_save_translate_cache"] = lambda: None
         _provider_paused_until.clear()
         falta = []
+        en = translate_data(dict(minimo, traducciones={"C": "My course", "b": "  "}), falta)
+        assert en["cursos"][0]["titulo"] == "My course" and "traducciones" not in en  # la manual manda
+        assert en["experiencia"][0]["bullets"] == ["EN:b"]  # manual vacía = se usa la automática
+        assert unused_translations(dict(minimo, traducciones={"C": "x", "viejo": "y"})) == ["viejo"]
+        con_v = dict(minimo, traducciones={"Rol backend": "x"}, versiones={"B": {"rol": "Rol backend"}})
+        assert unused_translations(con_v) == []  # se usa en otra versión, no en la activa
+        tabla, error = translation_table(dict(minimo, traducciones={"C": "My course"}))
+        assert error is None and {"seccion": "Cursos", "es": "C", "auto": "EN:C", "manual": "My course"} in tabla
+        en = translate_data(dict(minimo, experiencia=[{"titulo": "T", "fecha": "01/2020 - Presente", "bullets": []}]), falta)
+        assert en["experiencia"][0]["fecha"] == "01/2020 - Present"
         en = translate_data(minimo, falta)
         assert en["experiencia"][0]["bullets"] == ["EN:b"] and en["cursos"][0]["titulo"] == "EN:C" and not falta
         assert _provider_paused_until.get("caido")  # quedó en pausa, no se reintenta por texto
@@ -1191,6 +1659,11 @@ def _selfcheck():
             raise AssertionError("debería fallar si ningún proveedor responde")
         except TranslateError:
             pass
+        # ...salvo que lo que falta esté traducido a mano: no hace falta la red.
+        manual_todo = {"T": "T-en", "b": "b-en", "C": "C-en"}
+        assert translate_data(dict(minimo, traducciones=manual_todo))["cursos"][0]["titulo"] == "C-en"
+        tabla, error = translation_table(minimo)
+        assert error and all(item["auto"] is None for item in tabla)  # sin red igual se puede traducir a mano
     finally:
         _translate_providers, _translate_cache = real_providers, real_cache
         globals()["_save_translate_cache"] = real_save
@@ -1199,13 +1672,28 @@ def _selfcheck():
     print("selfcheck ok")
 
 
+def _write_text_exports(data, labels, suffix, args):
+    for fmt in ("md", "txt"):
+        if f"--{fmt}" in args:
+            path = os.path.join(BASE_DIR, f"CV-generado{suffix}.{fmt}")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(build_text(data, labels, fmt))
+            print(f"Texto generado: {path}")
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if "--selfcheck" in args:
         _selfcheck()
         sys.exit()
     data = load_data()
+    if "--cv-version" in args:  # python generar_cv.py --cv-version Backend
+        i = args.index("--cv-version")
+        if i + 1 >= len(args) or args[i + 1] not in (data.get("versiones") or {}):
+            sys.exit(f"Versiones disponibles: {', '.join(data.get('versiones') or {}) or '(ninguna)'}")
+        data["version_activa"] = args[i + 1]
     make_pdf(data, LABELS["es"], "CV-generado.pdf")
+    _write_text_exports(data, LABELS["es"], "", args)
     if "--en" in args:
         failed = []
         try:
@@ -1213,7 +1701,8 @@ if __name__ == "__main__":
         except TranslateError as err:
             sys.exit(f"No se pudo traducir el CV: {err}")
         make_pdf(translated, LABELS["en"], "CV-generado-en.pdf")
+        _write_text_exports(translated, LABELS["en"], "-en", args)
         if failed:
-            print(f"Aviso: {len(failed)} texto(s) quedaron en español en CV-generado-en.pdf:")
+            print(f"Aviso: {len(failed)} texto(s) quedaron en español en la versión en inglés:")
             for text in failed:
                 print(f"  - {text[:70]}")

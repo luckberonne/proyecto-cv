@@ -1,4 +1,4 @@
 flask
-pymupdf
+pymupdf>=1.24.3
 gunicorn  # servidor WSGI de producción (lo usa Procfile en el hosting); en Windows local no hace falta, se sigue usando "python app.py"
 # weasyprint  # opcional: mejor calidad de PDF; si no está, se usa Chrome/Edge como fallback

@@ -1,0 +1,35 @@
+name: selfcheck
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  selfcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # Tests internos (sin red): orden de skills, versiones, traducción con
+      # proveedores simulados, exportar como texto, comparación con avisos.
+      - run: python generar_cv.py --selfcheck
+      # Que la web levante y renderice el CV real (sin traducir ni generar PDF).
+      - name: Smoke test de la web
+        run: |
+          python - <<'PY'
+          import app, generar_cv as g
+          c = app.app.test_client()
+          assert c.get("/").status_code == 200
+          data = g.load_data()
+          r = c.post("/api/preview", json={"data": data, "lang": "es"})
+          assert r.status_code == 200 and data["nombre"] in r.get_data(as_text=True)
+          r = c.post("/api/export-text", json={"data": data, "lang": "es", "fmt": "md"})
+          assert r.status_code == 200 and r.get_data(as_text=True).startswith("# ")
+          r = c.post("/api/match", json={"data": data, "aviso": "Buscamos dev con Angular, SQL Server y Docker."})
+          assert r.status_code == 200 and "Angular" in r.get_json()["encontradas"]
+          print("smoke ok")
+          PY

@@ -9,10 +9,6 @@
   },
   "cursos": [
     {
-      "institucion": "AACI Asociación de Cultura Inglesa B2",
-      "titulo": "INGLÉS - INTERMEDIATE"
-    },
-    {
       "institucion": "U.T.N. - Centro e-learning",
       "titulo": "DevOps, integración y agilidad continua"
     },
@@ -132,6 +128,13 @@
     "PostgreSQL"
   ],
   "habilidades_orden": "auto",
+  "idiomas": [
+    {
+      "idioma": "Inglés",
+      "institucion": "AACI Asociación de Cultura Inglesa",
+      "nivel": "Intermedio (B2)"
+    }
+  ],
   "layout_columnas": "dos",
   "layout_sidebar": "derecha",
   "nombre": "LUCAS ARIEL BERONNE",
