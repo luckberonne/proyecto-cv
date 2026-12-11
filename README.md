@@ -64,9 +64,9 @@ Abrí **http://localhost:5000** en tu navegador.
   dejaste con ↑ ↓.
 - Subí o quitá tu foto con los botones junto a la miniatura, y elegí su
   **tamaño** (Pequeña/Normal/Grande).
-- **Vista ES / Vista EN** cambia el idioma de la vista previa (con
-  `deep-translator`, requiere internet). No traduce nombres propios,
-  empresas ni habilidades técnicas.
+- **Vista ES / Vista EN** cambia el idioma de la vista previa (requiere
+  internet). No traduce nombres propios, empresas ni habilidades técnicas.
+  Ver [Traducción al inglés](#traducción-al-inglés) para los proveedores.
 - **Guardar** descarga un archivo de configuración (`Nombre-CV-config.json`)
   con todo tu CV. **No toca el servidor**: `data.json` nunca se pisa. Guardá
   ese archivo donde quieras (es tu backup) y editá tranquilo.
@@ -103,8 +103,31 @@ La plantilla es `DATA["plantilla"]` (`clasico` por default; opciones en
 ```bash
 pip install weasyprint          # mejor calidad de PDF (si no, usa Chrome/Edge)
 pip install pymupdf             # limpia el header de impresión del fallback Chrome/Edge
-pip install deep-translator     # para --en
 ```
+
+`--en` no necesita nada extra (la traducción usa solo la stdlib de Python).
+
+## Traducción al inglés
+
+Cada texto se traduce con el primer proveedor que responda, en este orden:
+
+1. **DeepL** — solo si definís `DEEPL_API_KEY` (plan Free: 500.000
+   caracteres/mes, se saca en deepl.com/pro-api). Es la opción más estable y
+   la de mejor calidad.
+2. **Google Translate** (endpoint público, sin key). Google a veces bloquea la
+   IP por un rato (error 429 / captcha). Cuando pasa, se lo deja de usar
+   10 minutos y se sigue con el próximo.
+3. **MyMemory** (sin key): 5.000 caracteres/día, o 50.000 si definís
+   `MYMEMORY_EMAIL` con tu mail. Un CV completo son ~2.000 caracteres.
+
+Las traducciones se guardan en `.translate_cache.json` (no se versiona): un
+texto ya traducido no se vuelve a pedir nunca, ni al reiniciar el servidor;
+solo se traduce lo que editaste. Si una traducción no te gusta, editala a
+mano en ese archivo (o borrá la entrada para que se vuelva a pedir).
+
+Si algún texto no se pudo traducir, la web avisa cuántos quedaron en español;
+si no se pudo traducir ninguno (sin internet), muestra el error en vez de un
+CV a medio traducir.
 
 ## Publicar la web
 

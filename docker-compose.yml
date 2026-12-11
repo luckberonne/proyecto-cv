@@ -11,7 +11,11 @@ services:
       - ./assets:/app/assets
     # Login opcional para todo el sitio. Descomentá y poné tus credenciales si
     # el servidor va a quedar accesible desde internet (si no, queda sin auth).
+    # Traducción (opcional, ver README): DEEPL_API_KEY usa DeepL primero;
+    # MYMEMORY_EMAIL sube el cupo diario del respaldo MyMemory.
     # environment:
     #   CV_USER: tu_usuario
     #   CV_PASS: tu_password_secreta
+    #   DEEPL_API_KEY: tu_key_de_deepl
+    #   MYMEMORY_EMAIL: tu_mail
     restart: unless-stopped

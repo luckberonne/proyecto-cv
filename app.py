@@ -8,7 +8,7 @@ translate_data, make_pdf). Esta app solo sirve el formulario y llama a esas
 funciones -- una sola fuente de verdad para las dos formas de generar el CV
 (este servidor y `python generar_cv.py` por consola).
 
-Requisitos: pip install flask deep-translator
+Requisitos: pip install flask pymupdf
 Uso: python app.py   ->  abrí http://localhost:5000
 """
 import base64
@@ -46,15 +46,22 @@ def _require_auth():
 
 
 def _apply_lang(data, lang):
-    """Traduce data si lang=='en'. Devuelve (data, None) o (None, (respuesta_json, status))."""
+    """Traduce data si lang=='en'. Devuelve (data, faltantes, None) o
+    (None, None, (respuesta_json, status)). `faltantes` = cuántos textos
+    quedaron en español porque ningún proveedor los tradujo."""
     if lang != "en":
-        return data, None
+        return data, 0, None
+    failed = []
     try:
-        return g.translate_data(data), None
-    except ImportError:
-        return None, (jsonify(error="Falta deep-translator: pip install deep-translator"), 500)
-    except Exception as e:
-        return None, (jsonify(error=f"No se pudo traducir: {e}"), 502)
+        return g.translate_data(data, failed), len(failed), None
+    except g.TranslateError as e:
+        return None, None, (jsonify(error=f"No se pudo traducir: {e}. Probá de nuevo en unos minutos."), 502)
+
+
+def _mark_untranslated(response, missing):
+    """El front lee este header para avisar que la traducción quedó incompleta."""
+    response.headers["X-Untranslated"] = str(missing)
+    return response
 
 
 @app.get("/")
@@ -74,10 +81,11 @@ def assets(filename):
 def preview():
     payload = request.get_json()
     lang = payload.get("lang", "es")
-    data, err = _apply_lang(payload["data"], lang)
+    data, missing, err = _apply_lang(payload["data"], lang)
     if err:
         return err
-    return g.build_html(data, g.LABELS.get(lang, g.LABELS["es"]))
+    html = g.build_html(data, g.LABELS.get(lang, g.LABELS["es"]))
+    return _mark_untranslated(app.make_response(html), missing)
 
 
 @app.post("/api/preview-pages")
@@ -88,7 +96,7 @@ def preview_pages():
     (make_pdf, con sus márgenes correctos) y se manda cada página como imagen."""
     payload = request.get_json()
     lang = payload.get("lang", "es")
-    data, err = _apply_lang(payload["data"], lang)
+    data, missing, err = _apply_lang(payload["data"], lang)
     if err:
         return err
 
@@ -109,7 +117,7 @@ def preview_pages():
             os.remove(tmp_path)
         except OSError:
             pass
-    return jsonify(pages=pages)
+    return _mark_untranslated(jsonify(pages=pages), missing)
 
 
 @app.post("/api/export")
@@ -120,7 +128,7 @@ def export():
     # así el data.json del servidor nunca se pisa.
     payload = request.get_json()
     lang = payload.get("lang", "es")
-    data, err = _apply_lang(payload["data"], lang)
+    data, missing, err = _apply_lang(payload["data"], lang)
     if err:
         return err
 
@@ -132,7 +140,7 @@ def export():
         path = g.make_pdf(data, g.LABELS[lang], filename)
     except RuntimeError as e:
         return jsonify(error=str(e)), 500
-    return send_file(path, as_attachment=True, download_name=download)
+    return _mark_untranslated(send_file(path, as_attachment=True, download_name=download), missing)
 
 
 if __name__ == "__main__":

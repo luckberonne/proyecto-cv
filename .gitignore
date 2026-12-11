@@ -6,3 +6,7 @@ __pycache__/
 # El .bak (backup local) y los PDFs generados no.
 data.json.bak
 CV-generado*.pdf
+
+# Caché de traducciones ES->EN (se regenera solo)
+.translate_cache.json
+.translate_cache.*.tmp

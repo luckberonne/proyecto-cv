@@ -407,9 +407,10 @@ async function doPreviewFetch(){
     if (token !== previewToken) return; // llegó una respuesta más vieja que la última pedida
     if (!res.ok) {
       const err = await res.json().catch(() => ({error: 'No se pudo traducir la vista previa.'}));
-      toast(err.error);
+      toast(err.error, 6000);
       return;
     }
+    warnUntranslated(res);
     const html = await res.text();
     const frame = document.getElementById('cvFrame');
     // El iframe DEBE estar visible al medir su alto: si venimos de un render
@@ -773,11 +774,19 @@ function applyScale(){
 window.addEventListener('resize', applyScale);
 
 /* ---------- Toast ---------- */
-function toast(msg){
+let toastTimer;
+function toast(msg, ms){
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 2000);
+  clearTimeout(toastTimer); // un toast nuevo no lo apaga el timer del anterior
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms || 2000);
+}
+// El servidor manda X-Untranslated = cuántos textos no pudo traducir (quedaron
+// en español). Avisar, para que no se exporte un "Resume" mezclado sin saberlo.
+function warnUntranslated(res){
+  const n = parseInt(res.headers.get('X-Untranslated') || '0', 10);
+  if (n > 0) toast(`Ojo: ${n} texto${n === 1 ? '' : 's'} quedó en español (el traductor no respondió). Probá de nuevo en unos minutos.`, 6000);
 }
 
 /* ---------- Re-render completo (init + importar) ---------- */
@@ -858,6 +867,7 @@ async function exportPdf(lang, btn){
       alert(err.error || 'Hubo un error generando el PDF.');
       return;
     }
+    warnUntranslated(res);
     // Usar el nombre que puso el servidor (LucasBeronne-CV.pdf) -- si no, el
     // a.download local pisaría ese nombre con uno fijo.
     const dispo = res.headers.get('Content-Disposition') || '';

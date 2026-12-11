@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE_DIR, "data.json")
@@ -543,17 +544,197 @@ def order_skills(skills, mode="auto", row_width_px=_SKILLS_ROW_WIDTH_NARROW_PX):
     return [name for row in rows for name, _ in row]
 
 
-_translate_cache = {}  # persiste mientras viva el proceso -- evita re-traducir en cada toggle ES/EN
+# ============================================================
+# TRADUCCIÓN es -> en
+# ============================================================
+# Cadena de proveedores: se prueba cada texto con el primero disponible y,
+# si falla, con el siguiente. Sin dependencias (urllib, stdlib).
+#   1. DeepL       -- solo si está DEEPL_API_KEY (API oficial, plan Free de
+#                     500.000 caracteres/mes; la opción más estable y la de
+#                     mejor calidad).
+#   2. Google      -- endpoint público sin key. Google lo bloquea por IP de
+#                     vez en cuando (429 / captcha), y por eso se rompía el
+#                     toggle EN: antes era el único proveedor.
+#   3. MyMemory    -- API pública sin key (5.000 caracteres/día; 50.000 si se
+#                     define MYMEMORY_EMAIL). Respaldo cuando Google corta.
+# Un proveedor que devuelve 429/403/cupo agotado queda "en pausa" unos
+# minutos: no se lo vuelve a golpear en cada texto ni en cada vista previa.
+TRANSLATE_CACHE_FILE = os.path.join(BASE_DIR, ".translate_cache.json")
+_TRANSLATE_TIMEOUT = 10  # segundos por pedido HTTP
+_PROVIDER_COOLDOWN_BLOCKED = 600  # 429/403/cupo: 10 min sin usar ese proveedor
+_PROVIDER_COOLDOWN_ERROR = 30  # timeout/red/respuesta rara: 30 s
+_MYMEMORY_MAX_BYTES = 450  # MyMemory rechaza pedidos de más de 500 bytes
+
+_translate_cache = None  # dict texto_es -> texto_en; se carga del disco la 1ra vez
+_translate_lock = threading.Lock()
+_provider_paused_until = {}  # nombre -> time.monotonic() hasta el que se saltea
 
 
-def translate_data(data):
-    """Traduce DATA es->en con deep-translator (requiere internet, sin API key).
+class TranslateError(RuntimeError):
+    """No se pudo traducir nada (sin internet o todos los proveedores caídos)."""
+
+
+class _ProviderBlocked(Exception):
+    """El proveedor rechazó el pedido por límite/cupo -- pausarlo un rato."""
+
+
+def _http_json(url, form=None, headers=None):
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    body = urllib.parse.urlencode(form).encode() if form is not None else None
+    req = urllib.request.Request(url, data=body, headers={"User-Agent": "cv-generator/1.0", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=_TRANSLATE_TIMEOUT) as res:
+            return json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        if err.code in (403, 429, 456):  # 456 = cupo agotado en DeepL
+            raise _ProviderBlocked(f"HTTP {err.code}") from err
+        raise
+
+
+def _translate_deepl(text):
+    key = os.environ["DEEPL_API_KEY"]
+    host = "api-free.deepl.com" if key.endswith(":fx") else "api.deepl.com"
+    res = _http_json(f"https://{host}/v2/translate",
+                     {"text": text, "source_lang": "ES", "target_lang": "EN-US"},
+                     headers={"Authorization": f"DeepL-Auth-Key {key}"})
+    return res["translations"][0]["text"]
+
+
+def _translate_google(text):
+    # POST (no GET) para que un "Sobre mí" largo no rompa el largo máximo de URL.
+    res = _http_json("https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en&dt=t",
+                     {"q": text})
+    return "".join(seg[0] for seg in res[0] if seg and seg[0])
+
+
+def _split_for_limit(text, max_bytes):
+    """Parte text en trozos de <= max_bytes (UTF-8) cortando por párrafo y
+    después por oración; los separadores quedan dentro de los trozos, así
+    al unir las traducciones se conservan los saltos de línea."""
+    if len(text.encode()) <= max_bytes:
+        return [text]
+    pieces = re.split(r"(?<=\n)|(?<=[.!?;:])(?=\s)", text)
+    chunks, current = [], ""
+    for piece in pieces:
+        while len(piece.encode()) > max_bytes:  # una sola oración gigante: cortar por palabras
+            cut = piece[:max_bytes // 2].rfind(" ")
+            cut = cut if cut > 0 else max_bytes // 2
+            pieces_head, piece = piece[:cut], piece[cut:]
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(pieces_head)
+        if current and len((current + piece).encode()) > max_bytes:
+            chunks.append(current)
+            current = ""
+        current += piece
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _translate_mymemory(text):
+    out = []
+    for chunk in _split_for_limit(text, _MYMEMORY_MAX_BYTES):
+        if not chunk.strip():
+            out.append(chunk)
+            continue
+        params = {"q": chunk.strip(), "langpair": "es|en"}
+        if os.environ.get("MYMEMORY_EMAIL"):
+            params["de"] = os.environ["MYMEMORY_EMAIL"]
+        import urllib.parse
+        res = _http_json("https://api.mymemory.translated.net/get?" + urllib.parse.urlencode(params))
+        status = str(res.get("responseStatus"))
+        if res.get("quotaFinished") or status in ("403", "429"):
+            raise _ProviderBlocked(res.get("responseDetails") or f"status {status}")
+        if status != "200":
+            raise RuntimeError(res.get("responseDetails") or f"status {status}")
+        # Conservar el espacio/salto que rodeaba al trozo (MyMemory lo recorta).
+        lead = chunk[:len(chunk) - len(chunk.lstrip())]
+        trail = chunk[len(chunk.rstrip()):]
+        out.append(lead + res["responseData"]["translatedText"] + trail)
+    return "".join(out)
+
+
+def _translate_providers():
+    providers = []
+    if os.environ.get("DEEPL_API_KEY"):
+        providers.append(("deepl", _translate_deepl))
+    providers.append(("google", _translate_google))
+    providers.append(("mymemory", _translate_mymemory))
+    return providers
+
+
+def _translate_text(text):
+    """Traduce un texto probando los proveedores en orden. Devuelve
+    (traducción, None) o (None, último_error)."""
+    import time
+
+    last_err = None
+    for name, fn in _translate_providers():
+        if _provider_paused_until.get(name, 0) > time.monotonic():
+            continue
+        try:
+            result = fn(text)
+        except _ProviderBlocked as err:
+            _provider_paused_until[name] = time.monotonic() + _PROVIDER_COOLDOWN_BLOCKED
+            last_err = f"{name}: bloqueado ({err})"
+            print(f"[generar_cv] {last_err} -- se pausa {_PROVIDER_COOLDOWN_BLOCKED // 60} min")
+            continue
+        except Exception as err:
+            _provider_paused_until[name] = time.monotonic() + _PROVIDER_COOLDOWN_ERROR
+            last_err = f"{name}: {err}"
+            print(f"[generar_cv] {last_err}")
+            continue
+        if result and result.strip():
+            # Algunos proveedores devuelven "cybersecurity" para "Ciberseguridad":
+            # respetar la mayúscula inicial del original (títulos, cursos).
+            if text.lstrip()[:1].isupper() and result.lstrip()[:1].islower():
+                i = len(result) - len(result.lstrip())
+                result = result[:i] + result[i].upper() + result[i + 1:]
+            return result, None
+        last_err = f"{name}: respuesta vacía"
+    return None, last_err or "no hay proveedores de traducción disponibles"
+
+
+def _load_translate_cache():
+    global _translate_cache
+    if _translate_cache is None:
+        try:
+            with open(TRANSLATE_CACHE_FILE, encoding="utf-8") as f:
+                loaded = json.load(f)
+            _translate_cache = loaded if isinstance(loaded, dict) else {}
+        except (OSError, ValueError):
+            _translate_cache = {}
+    return _translate_cache
+
+
+def _save_translate_cache():
+    # Escritura atómica (tmp + replace): dos workers de gunicorn guardando a la
+    # vez no pueden dejar un JSON a medio escribir.
+    try:
+        fd, tmp = tempfile.mkstemp(dir=BASE_DIR, prefix=".translate_cache.", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(_translate_cache, f, ensure_ascii=False, indent=0, sort_keys=True)
+        os.replace(tmp, TRANSLATE_CACHE_FILE)
+    except OSError as err:  # disco de solo lectura, etc.: el caché en memoria alcanza
+        print(f"[generar_cv] no se pudo guardar el caché de traducción: {err}")
+
+
+def translate_data(data, failed=None):
+    """Traduce DATA es->en (requiere internet; ver la cadena de proveedores arriba).
     Deja intactos: nombre, empresas/instituciones, skills (términos técnicos),
-    URLs, email y teléfono. ponytail: dep opcional, sólo se importa acá.
-    Las ~20 llamadas de red van en paralelo (concurrent.futures, stdlib) porque
-    en serie tardaban 20+ segundos -- demasiado para un toggle de vista previa."""
+    URLs, email y teléfono.
+
+    Las traducciones se guardan en .translate_cache.json: un texto ya traducido
+    no vuelve a pedirse nunca (ni al reiniciar), solo lo que editaste.
+    Si se pasa una lista en `failed`, se le agregan los textos que quedaron en
+    español. Si no se pudo traducir NINGUNO de los pendientes, levanta
+    TranslateError (así la web avisa en vez de mostrar el CV en español)."""
     from concurrent.futures import ThreadPoolExecutor
-    from deep_translator import GoogleTranslator
     import copy
 
     d = copy.deepcopy(data)
@@ -564,48 +745,62 @@ def translate_data(data):
         if text and text.strip():
             texts.add(text)
 
-    collect(d["rol"])
-    collect(d["sobre_mi"])
-    collect(d["contacto"].get("ubicacion", ""))
-    for e in d["experiencia"]:
-        collect(e["titulo"])
+    contacto = d.get("contacto") or {}
+    collect(d.get("rol", ""))
+    collect(d.get("sobre_mi", ""))
+    collect(contacto.get("ubicacion", ""))
+    for e in d.get("experiencia", []):
+        collect(e.get("titulo", ""))
         collect(e.get("lugar", ""))
-        for b in e["bullets"]:
+        for b in e.get("bullets", []):
             collect(b)
-    for e in d["educacion"]:
-        collect(e["titulo"])
+    for e in d.get("educacion", []):
+        collect(e.get("titulo", ""))
         collect(e.get("lugar", ""))
-    for c in d["cursos"]:
-        collect(c["titulo"])
+    for c in d.get("cursos", []):
+        collect(c.get("titulo", ""))
 
-    pending = [text for text in texts if text not in _translate_cache]
+    with _translate_lock:
+        cache = _load_translate_cache()
+        pending = sorted(text for text in texts if text not in cache)
     if pending:
-        # GoogleTranslator no es thread-safe (guarda estado en el objeto) --
-        # una instancia por llamada, no una compartida entre threads.
-        def _translate_one(text):
-            return GoogleTranslator(source="es", target="en").translate(text)
-
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            for text, translated in zip(pending, pool.map(_translate_one, pending)):
-                _translate_cache[text] = translated
+        # En paralelo (4 a la vez): en serie, ~40 textos tardaban 20+ segundos.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(_translate_text, pending))
+        ok = {text: res for text, (res, _) in zip(pending, results) if res is not None}
+        missing = [text for text, (res, _) in zip(pending, results) if res is None]
+        if ok:
+            with _translate_lock:
+                cache.update(ok)
+                _save_translate_cache()
+        if missing and not ok:
+            last_err = next(err for _, err in results if err)
+            raise TranslateError(f"ningún proveedor respondió ({last_err})")
+        if missing:
+            print(f"[generar_cv] {len(missing)} texto(s) quedaron en español")
+            if failed is not None:
+                failed.extend(missing)
 
     def t(text):
         if not text or not text.strip():
             return text
-        return _translate_cache.get(text, text)
+        return cache.get(text, text)
 
-    d["rol"] = t(d["rol"])
-    d["sobre_mi"] = t(d["sobre_mi"])
-    d["contacto"]["ubicacion"] = t(d["contacto"].get("ubicacion", ""))
-    for e in d["experiencia"]:
-        e["titulo"] = t(e["titulo"])
+
+    for key in ("rol", "sobre_mi"):
+        if key in d:
+            d[key] = t(d[key])
+    if "ubicacion" in contacto:
+        contacto["ubicacion"] = t(contacto["ubicacion"])
+    for e in d.get("experiencia", []):
+        e["titulo"] = t(e.get("titulo", ""))
         e["lugar"] = t(e.get("lugar", ""))
-        e["bullets"] = [t(b) for b in e["bullets"]]
-    for e in d["educacion"]:
-        e["titulo"] = t(e["titulo"])
+        e["bullets"] = [t(b) for b in e.get("bullets", [])]
+    for e in d.get("educacion", []):
+        e["titulo"] = t(e.get("titulo", ""))
         e["lugar"] = t(e.get("lugar", ""))
-    for c in d["cursos"]:
-        c["titulo"] = t(c["titulo"])
+    for c in d.get("cursos", []):
+        c["titulo"] = t(c.get("titulo", ""))
     return d
 
 
@@ -968,6 +1163,39 @@ def _selfcheck():
     assert export_filename("", "es") == "CV.pdf"
     assert export_filename("", "en") == "Resume.pdf"
 
+    # Traducción sin red: cortes para MyMemory y la cadena de proveedores.
+    largo = "Primera oración bastante larga. " * 20 + "\n\nSegundo párrafo."
+    trozos = _split_for_limit(largo, _MYMEMORY_MAX_BYTES)
+    assert "".join(trozos) == largo and all(len(t.encode()) <= _MYMEMORY_MAX_BYTES for t in trozos)
+    assert _split_for_limit("corto", _MYMEMORY_MAX_BYTES) == ["corto"]
+
+    global _translate_cache, _translate_providers
+    real_providers, real_cache, real_save = _translate_providers, _translate_cache, _save_translate_cache
+    try:
+        def caido(text):
+            raise _ProviderBlocked("HTTP 429")
+        _translate_providers = lambda: [("caido", caido), ("ok", lambda text: "EN:" + text)]
+        _translate_cache = {}
+        globals()["_save_translate_cache"] = lambda: None
+        _provider_paused_until.clear()
+        falta = []
+        en = translate_data(minimo, falta)
+        assert en["experiencia"][0]["bullets"] == ["EN:b"] and en["cursos"][0]["titulo"] == "EN:C" and not falta
+        assert _provider_paused_until.get("caido")  # quedó en pausa, no se reintenta por texto
+
+        _translate_providers = lambda: [("caido", caido)]
+        _translate_cache = {}
+        _provider_paused_until.clear()
+        try:
+            translate_data(minimo)
+            raise AssertionError("debería fallar si ningún proveedor responde")
+        except TranslateError:
+            pass
+    finally:
+        _translate_providers, _translate_cache = real_providers, real_cache
+        globals()["_save_translate_cache"] = real_save
+        _provider_paused_until.clear()
+
     print("selfcheck ok")
 
 
@@ -979,4 +1207,13 @@ if __name__ == "__main__":
     data = load_data()
     make_pdf(data, LABELS["es"], "CV-generado.pdf")
     if "--en" in args:
-        make_pdf(translate_data(data), LABELS["en"], "CV-generado-en.pdf")
+        failed = []
+        try:
+            translated = translate_data(data, failed)
+        except TranslateError as err:
+            sys.exit(f"No se pudo traducir el CV: {err}")
+        make_pdf(translated, LABELS["en"], "CV-generado-en.pdf")
+        if failed:
+            print(f"Aviso: {len(failed)} texto(s) quedaron en español en CV-generado-en.pdf:")
+            for text in failed:
+                print(f"  - {text[:70]}")
